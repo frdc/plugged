@@ -28,6 +28,7 @@ actions!(
         ToggleTheme,
         ClearSelection,
         CopyId,
+        SearchOnline,
         FocusFind,
         ClearFind,
         FindBackspace,
@@ -240,6 +241,9 @@ mod log_view;
 #[path = "leftovers_view.rs"]
 mod leftovers_view;
 
+#[path = "fleet_view.rs"]
+mod fleet_view;
+
 #[path = "settings_view.rs"]
 mod settings_view;
 
@@ -258,7 +262,61 @@ pub use tray_view::{Line, TrayCmd, TraySummary, mark_image as tray_mark_image, r
 #[cfg(target_os = "linux")]
 pub use tray_view::Mark;
 
+/// Search online: name, site, query URL and the site's own icon
+/// (assets/search).
+const ENGINES: [(&str, &str, &str, &str); 4] = [
+    (
+        "Google",
+        "google.com",
+        "https://www.google.com/search?q=",
+        "search/google.png",
+    ),
+    (
+        "DuckDuckGo",
+        "duckduckgo.com",
+        "https://duckduckgo.com/?q=",
+        "search/duckduckgo.png",
+    ),
+    (
+        "Bing",
+        "bing.com",
+        "https://www.bing.com/search?q=",
+        "search/bing.png",
+    ),
+    (
+        "Hardware ID",
+        "devicehunt.com",
+        "https://devicehunt.com/search/type/usb/vendor/any/device/any?q=",
+        "search/devicehunt.png",
+    ),
+];
+
+/// A search engine's icon, in its own colours.
+fn engine_icon(path: &'static str, size: f32) -> impl IntoElement {
+    gpui::img(path).size(px(size)).flex_none()
+}
+
+/// Only the selected device's displayed query can enter the URL. Neither
+/// settings nor imported reports control a destination or a URL scheme.
+fn search_url(d: &Device, index: usize) -> Option<String> {
+    let engine = ENGINES.get(index)?;
+    let query = d.search_query.trim();
+    if query.is_empty()
+        || query.len() > 512
+        || query.chars().any(char::is_control)
+        || query.eq_ignore_ascii_case(&d.id)
+        || d.instance_ids
+            .iter()
+            .any(|id| !id.is_empty() && query.contains(id))
+    {
+        return None;
+    }
+    Some(format!("{}{}", engine.2, state::url_encode(query)))
+}
+
 pub struct Main {
+    engine: usize,
+    engines_open: bool,
     snap: Option<Snapshot>,
     issues: Vec<Issue>,
     /// Connects, disconnects, dropouts, speed changes and scans, 30 days
@@ -311,6 +369,7 @@ pub struct Main {
     /// The Leftovers tab's list, read when it first shows (Windows).
     leftovers: Option<plugged_core::Leftovers>,
     leftovers_loading: bool,
+    fleet: fleet_view::Fleet,
     /// Which Copy command button says Copied.
     copied_cmd: Option<String>,
     /// Safe eject: the device being ejected, or the last result for it
@@ -319,6 +378,7 @@ pub struct Main {
     eject_note: Option<(String, String, bool)>,
     /// The status bar's Export menu is open.
     export_open: bool,
+    confirm_private: bool,
     /// "Saved …" or why a save failed, shown in the status bar for a moment.
     export_note: Option<String>,
     /// The title bar's More menu (connection tabs that don't fit) is open.
@@ -481,6 +541,7 @@ impl Main {
                 Ok("issues") => Tab::Issues,
                 Ok("log") => Tab::Log,
                 Ok("leftovers") => Tab::Leftovers,
+                Ok("fleet") => Tab::Fleet,
                 Ok(name) => Bus::ALL
                     .into_iter()
                     .find(|b| b.label().to_lowercase() == name)
@@ -521,6 +582,12 @@ impl Main {
                 Some("dark") => Some(Mode::Dark),
                 _ => None,
             },
+            engine: saved
+                .engine
+                .as_deref()
+                .and_then(|n| ENGINES.iter().position(|e| e.0 == n))
+                .unwrap_or(0),
+            engines_open: false,
             id_copied: false,
             raw_open: false,
             panel_hidden: saved.panel_hidden,
@@ -530,10 +597,12 @@ impl Main {
             filtered: Default::default(),
             leftovers: None,
             leftovers_loading: false,
+            fleet: Default::default(),
             copied_cmd: None,
             ejecting: None,
             eject_note: None,
             export_open: false,
+            confirm_private: false,
             export_note: None,
             issue_menu: None,
             filter_open: std::env::var("PLUGGED_FILTER_OPEN").is_ok(),
@@ -762,6 +831,7 @@ impl Main {
     fn select(&mut self, id: String, cx: &mut Context<Self>) {
         self.renaming = None;
         self.selected = Some(id);
+        self.engines_open = false;
         // Picking a device shows its details.
         self.set_panel_hidden(false, cx);
         cx.notify();
@@ -862,6 +932,17 @@ impl Main {
     fn selected_device(&self) -> Option<&Device> {
         let id = self.selected.as_deref()?;
         self.snap.as_ref()?.device(id)
+    }
+
+    fn search(&self, cx: &mut App) {
+        if self.shows_panel()
+            && !self.settings_open
+            && let Some(url) = self
+                .selected_device()
+                .and_then(|d| search_url(d, self.engine))
+        {
+            cx.open_url(&url);
+        }
     }
 
     /// Flip between dark and light. Landing on what the system shows goes
@@ -1385,6 +1466,13 @@ impl Render for Main {
                 cx.listener(|this, _: &ToggleTheme, window, cx| this.toggle_theme(window, cx)),
             )
             .on_action(cx.listener(|this, _: &ClearSelection, _, cx| {
+                if this.export_open || this.engines_open {
+                    this.export_open = false;
+                    this.confirm_private = false;
+                    this.engines_open = false;
+                    cx.notify();
+                    return;
+                }
                 if this.issue_menu.take().is_some() {
                     cx.notify();
                     return;
@@ -1441,6 +1529,7 @@ impl Render for Main {
             .on_action(cx.listener(|this, _: &ShowAbout, _, cx| {
                 this.open_settings(Some(settings_view::Section::About), cx)
             }))
+            .on_action(cx.listener(|this, _: &SearchOnline, _, cx| this.search(cx)))
             .on_action(cx.listener(|this, _: &FocusFind, window, cx| {
                 window.focus(&this.find_focus);
                 cx.notify();
@@ -1477,6 +1566,7 @@ impl Main {
                 // Not known until the tab reads its list; a number that
                 // appeared later would shift the tabs beside it.
                 Tab::Leftovers => 0,
+                Tab::Fleet => self.fleet.len(),
                 _ => snap
                     .map(|s| s.connected().filter(|d| tab.shows(d)).count())
                     .unwrap_or(0),
@@ -1775,7 +1865,10 @@ impl Main {
                     // Cards, Table and Board lay out devices; the Issues and
                     // Log tabs are lists, so the switch hides there.
                     .when(
-                        matches!(self.tab, Tab::Issues | Tab::Log | Tab::Leftovers),
+                        matches!(
+                            self.tab,
+                            Tab::Issues | Tab::Log | Tab::Leftovers | Tab::Fleet
+                        ),
                         |e| e.invisible(),
                     )
                     .child(seg(
@@ -2126,6 +2219,8 @@ impl Main {
             self.log_list(t, cx)
         } else if self.tab == Tab::Leftovers {
             self.leftovers_list(t, cx)
+        } else if self.tab == Tab::Fleet {
+            self.fleet_list(t, cx)
         } else if self.view == ViewMode::Table && !self.filters.contains(&Filter::Free) {
             self.table(t, snap, cx)
         } else if self.view == ViewMode::Tree && !self.filters.contains(&Filter::Free) {
@@ -2183,7 +2278,10 @@ impl Main {
         };
         // Issues, Log, Leftovers list other things and filter
         // them themselves; the device count says nothing about them.
-        let lists_devices = !matches!(self.tab, Tab::Issues | Tab::Log | Tab::Leftovers);
+        let lists_devices = !matches!(
+            self.tab,
+            Tab::Issues | Tab::Log | Tab::Leftovers | Tab::Fleet
+        );
         let free_shown = self.filters.contains(&Filter::Free) && !self.free_lines(full).is_empty();
         let inner: AnyElement = if lists_devices && shown == 0 && self.narrowed() && !free_shown {
             div()
@@ -2471,7 +2569,7 @@ impl Main {
                             .when(focused, |d| {
                                 d.child(div().w(px(1.5)).h(px(15.0)).mr(px(1.0)).bg(t.accent))
                             })
-                            .child("Find a device, port or issue")
+                            .child(if self.tab == Tab::Fleet {"Find a computer or issue"} else {"Find a device, port or issue"})
                     })
                     .when(!empty, |d| {
                         d.text_color(t.text)
@@ -2525,23 +2623,26 @@ impl Main {
             .px(px(14.0))
             .pt(px(12.0))
             .child(field)
-            .child(self.chips(t, cx))
+            .when(self.tab != Tab::Fleet, |row| row.child(self.chips(t, cx)))
             .child(self.view_buttons(t, views_room, cx))
             .child(div().flex_1())
-            .when(self.narrowed() || roomy, |row| {
-                row.child(
-                    div()
-                        .flex_none()
-                        .text_size(px(11.5))
-                        .text_color(t.faint)
-                        .child(if self.narrowed() {
-                            format!("{shown} of {total}")
-                        } else {
-                            keys("Ctrl+F")
-                        }),
-                )
-            })
-            .when(!matches!(self.tab, Tab::Leftovers), |row| {
+            .when(
+                self.tab != Tab::Fleet && (self.narrowed() || roomy),
+                |row| {
+                    row.child(
+                        div()
+                            .flex_none()
+                            .text_size(px(11.5))
+                            .text_color(t.faint)
+                            .child(if self.narrowed() {
+                                format!("{shown} of {total}")
+                            } else {
+                                keys("Ctrl+F")
+                            }),
+                    )
+                },
+            )
+            .when(!matches!(self.tab, Tab::Leftovers | Tab::Fleet), |row| {
                 row.child(
                     div()
                         .id("panel-toggle")
@@ -2595,6 +2696,7 @@ impl Main {
         if cfg!(windows) {
             v.push((Tab::Leftovers, None));
         }
+        v.push((Tab::Fleet, Some(self.fleet.len())));
         v
     }
 
@@ -2621,7 +2723,10 @@ impl Main {
 
     /// Issues, Log, Leftovers is showing instead of the devices.
     fn in_view(&self) -> bool {
-        matches!(self.tab, Tab::Issues | Tab::Log | Tab::Leftovers)
+        matches!(
+            self.tab,
+            Tab::Issues | Tab::Log | Tab::Leftovers | Tab::Fleet
+        )
     }
 
     /// One view button's width.
@@ -2823,7 +2928,7 @@ impl Main {
     /// The detail panel shows on tabs about devices. Leftovers
     /// list other things, so a device's details there would be stale.
     fn shows_panel(&self) -> bool {
-        !self.panel_hidden && !matches!(self.tab, Tab::Leftovers)
+        !self.panel_hidden && !matches!(self.tab, Tab::Leftovers | Tab::Fleet)
     }
 
     /// Hide or show the detail panel; remembered.
@@ -3917,6 +4022,121 @@ impl Main {
         }
         p = p.child(div().h(px(1.0)).flex_none().bg(t.line));
 
+        if search_url(d, self.engine).is_some() {
+            // Search online: split button, engine menu, what it searches for.
+            let engine = ENGINES[self.engine];
+            p = p.child(
+                div()
+                    .flex()
+                    .child(
+                        div()
+                            .id("search")
+                            .flex_1()
+                            .h(px(30.0))
+                            .px(px(10.0))
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .rounded_l(px(8.0))
+                            .bg(t.raised)
+                            .shadow(t.elev())
+                            .cursor_pointer()
+                            .hover(|e| e.bg(t.hover))
+                            .tooltip(tip(t, keys("Search online  Ctrl+Shift+G")))
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.search(cx)))
+                            .child(engine_icon(engine.3, 15.0))
+                            .child(line_w(
+                                format!("Search online · {}", engine.0),
+                                PANEL_W - 28.0 - 30.0 - 44.0,
+                            )),
+                    )
+                    .child(
+                        div()
+                            .id("engines")
+                            .w(px(30.0))
+                            .h(px(30.0))
+                            .ml(px(1.0))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded_r(px(8.0))
+                            .bg(t.raised)
+                            .shadow(t.elev())
+                            .cursor_pointer()
+                            .hover(|e| e.bg(t.hover))
+                            .tooltip(tip(t, "Choose a search engine"))
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.engines_open = !this.engines_open;
+                                cx.notify();
+                            }))
+                            .child(ico("chevron", 12.0, t.muted)),
+                    ),
+            );
+            if self.engines_open {
+                let mut menu = div()
+                    .id("engine-menu")
+                    .w(px(PANEL_W - 28.0))
+                    .mt(px(4.0))
+                    .flex()
+                    .flex_col()
+                    .p(px(4.0))
+                    .rounded(px(10.0))
+                    .bg(t.menu)
+                    .border_1()
+                    .border_color(t.menu_edge)
+                    .shadow(t.float())
+                    .occlude()
+                    .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                        this.engines_open = false;
+                        cx.notify();
+                    }));
+                for (i, (name, host, _, icon)) in ENGINES.iter().enumerate() {
+                    menu = menu.child(
+                        div()
+                            .id(("engine", i))
+                            .h(px(28.0))
+                            .px(px(8.0))
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .rounded(px(6.0))
+                            .cursor_pointer()
+                            .when(i == self.engine, |e| e.bg(t.sel_bg))
+                            .hover(|e| e.bg(t.hover))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.engine = i;
+                                let name = ENGINES[i].0.to_string();
+                                cx.background_executor()
+                                    .spawn(async move {
+                                        crate::settings::change(|s| s.engine = Some(name))
+                                    })
+                                    .detach();
+                                this.engines_open = false;
+                                cx.notify();
+                            }))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.0))
+                                    .child(engine_icon(icon, 14.0))
+                                    .child(*name),
+                            )
+                            .child(div().text_size(px(11.0)).text_color(t.faint).child(*host)),
+                    );
+                }
+                // Floats over the panel instead of pushing it down.
+                p = p.child(div().h(px(0.0)).child(gpui::deferred(
+                    gpui::anchored().snap_to_window().child(menu),
+                )));
+            }
+            p = p.child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(t.faint)
+                    .child(format!("Opens your browser with “{}”.", d.search_query)),
+            );
+        }
         let button = |id: &'static str, glyph: &'static str, label: &'static str| {
             div()
                 .id(id)
@@ -4105,11 +4325,23 @@ impl Main {
 
     /// Save a report (F51) where the user picks, in the format chosen.
     fn export(&mut self, format: &'static str, cx: &mut Context<Self>) {
-        self.export_open = false;
+        if format == "confirmed-full" && !self.confirm_private {
+            return;
+        }
+        self.confirm_private = format == "full";
+        self.export_open = self.confirm_private;
+        cx.notify();
+        if self.confirm_private {
+            return;
+        }
+        let private = format == "confirmed-full";
         let Some(snap) = self.snap.clone() else {
             return;
         };
         let text = match format {
+            "confirmed-full" => {
+                plugged_core::report::full_json(&snap, &self.issues, &plugged_probe::host_name())
+            }
             "json" => plugged_core::report::json(&snap, &self.issues),
             "csv" => plugged_core::report::csv(&snap),
             _ => plugged_core::report::markdown(&snap, &self.issues),
@@ -4121,7 +4353,11 @@ impl Main {
                 if dl.is_dir() { dl } else { h }
             })
             .unwrap_or_default();
-        let name = format!("plugged-report.{format}");
+        let name = if private {
+            format!("plugged-private-{}.json", unix_now())
+        } else {
+            format!("plugged-report.{format}")
+        };
         let pick = cx.prompt_for_new_path(&dir, Some(&name));
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(path))) = pick.await else {
@@ -4133,7 +4369,7 @@ impl Main {
                 .unwrap_or_default();
             let note = match cx
                 .background_executor()
-                .spawn(async move { std::fs::write(&path, text) })
+                .spawn(async move { plugged_probe::reports::save(&path, &text, private) })
                 .await
             {
                 Ok(()) => format!("Saved {shown}"),
@@ -4157,7 +4393,7 @@ impl Main {
     fn export_button(&self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let mut menu = div()
             .id("export-menu")
-            .w(px(200.0))
+            .w(px(if self.confirm_private { 320.0 } else { 238.0 }))
             .p(px(4.0))
             .flex()
             .flex_col()
@@ -4171,28 +4407,48 @@ impl Main {
             .occlude()
             .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                 this.export_open = false;
+                this.confirm_private = false;
                 cx.notify();
             }));
-        for (fmt, label, note) in [
-            ("md", "Markdown", "to read or paste"),
-            ("json", "JSON", "local IDs only"),
-            ("csv", "CSV", "for a spreadsheet"),
-        ] {
-            menu = menu.child(
-                div()
-                    .id(SharedString::from(format!("export-{fmt}")))
-                    .h(px(28.0))
-                    .px(px(8.0))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .rounded(px(6.0))
-                    .cursor_pointer()
-                    .hover(|e| e.bg(t.hover))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.export(fmt, cx)))
-                    .child(label)
-                    .child(div().text_size(px(11.0)).text_color(t.faint).child(note)),
-            );
+        if self.confirm_private {
+            menu = menu.child(div().p(px(10.0)).flex().flex_col().gap(px(8.0))
+                .child(div().font_weight(FontWeight::SEMIBOLD).child("Save full private JSON?"))
+                .child(div().text_color(t.muted).child("Includes this computer's name, hidden devices, serial numbers when available, OS IDs and raw properties. Choose a new file outside synced folders."))
+                .child(div().flex().gap(px(8.0)).justify_end()
+                    .child(div().id("private-cancel").px(px(10.0)).py(px(6.0)).rounded(px(6.0)).cursor_pointer()
+                        .hover(|e|e.bg(t.hover)).child("Cancel").on_click(cx.listener(|this,_:&ClickEvent,_,cx|{
+                            this.confirm_private=false;
+                            this.export_open=false;
+                            cx.notify();
+                        })))
+                    .child(div().id("private-save").px(px(10.0)).py(px(6.0)).rounded(px(6.0)).cursor_pointer()
+                        .bg(t.accent).text_color(t.bg).hover(|e|e.opacity(0.9)).child("Save private file…")
+                        .on_click(cx.listener(|this,_:&ClickEvent,_,cx|this.export("confirmed-full",cx))))));
+        } else {
+            for (fmt, label, note) in [
+                ("md", "Markdown", "to read or paste"),
+                ("json", "JSON", "local IDs only"),
+                ("full", "Full JSON…", "private · raw IDs"),
+                ("csv", "CSV", "for a spreadsheet"),
+            ] {
+                menu = menu.child(
+                    div()
+                        .id(SharedString::from(format!("export-{fmt}")))
+                        .h(px(28.0))
+                        .px(px(8.0))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .rounded(px(6.0))
+                        .cursor_pointer()
+                        .hover(|e| e.bg(t.hover))
+                        .on_click(
+                            cx.listener(move |this, _: &ClickEvent, _, cx| this.export(fmt, cx)),
+                        )
+                        .child(label)
+                        .child(div().text_size(px(11.0)).text_color(t.faint).child(note)),
+                );
+            }
         }
         div()
             .flex()
@@ -4208,6 +4464,7 @@ impl Main {
                     .tooltip(tip(t, "Save a report of every device and issue"))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.export_open = !this.export_open;
+                        this.confirm_private = false;
                         cx.notify();
                     }))
                     .child("Export")
@@ -4303,5 +4560,32 @@ impl Main {
             .child(self.export_button(t, cx))
             .child(format!("Plugged {}", env!("CARGO_PKG_VERSION")))
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod search_tests {
+    use super::*;
+
+    #[test]
+    fn only_encoded_device_query_goes_to_the_chosen_provider() {
+        let mut d = Device::new(
+            "internal-id",
+            "Músic & USB #1",
+            plugged_core::Kind::Speaker,
+            Bus::Usb,
+        );
+        d.name = "private-alias".into();
+        d.instance_ids.push("secret-serial".into());
+        d.raw.push(("serial".into(), "private".into()));
+        for (idx, engine) in ENGINES.iter().enumerate() {
+            let url = search_url(&d, idx).unwrap();
+            assert_eq!(url, format!("{}M%C3%BAsic+%26+USB+%231", engine.2));
+        }
+        assert!(search_url(&d, ENGINES.len()).is_none());
+        for bad in ["", "internal-id", "test secret-serial", "line\nbreak"] {
+            d.search_query = bad.into();
+            assert!(search_url(&d, 0).is_none());
+        }
     }
 }

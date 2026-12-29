@@ -41,6 +41,9 @@ pub struct Settings {
     /// the command reads this key itself (plugged_core::paths).
     #[serde(default)]
     pub mcp: bool,
+    /// Local preference only. The host always comes from the fixed list.
+    #[serde(default)]
+    pub engine: Option<String>,
     /// The detail panel is hidden.
     #[serde(default)]
     pub panel_hidden: bool,
@@ -65,6 +68,7 @@ impl Default for Settings {
             accent: None,
             ui_scale: None,
             mcp: false,
+            engine: None,
             panel_hidden: false,
             names: Default::default(),
             notifications: true,
@@ -215,7 +219,8 @@ mod tests {
         let settings: Settings = serde_json::from_str(old).unwrap();
         assert_eq!(settings.theme.as_deref(), Some("light"));
         let saved = serde_json::to_string(&settings).unwrap();
-        for key in ["update_", "latest", "fleet_", "engine", "unused"] {
+        assert_eq!(settings.engine.as_deref(), Some("Bing"));
+        for key in ["update_", "latest", "fleet_", "unused"] {
             assert!(!saved.contains(key));
         }
     }

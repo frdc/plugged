@@ -41,3 +41,30 @@ pub fn svg_bytes(name: &str) -> Option<&'static [u8]> {
 pub fn icon(name: &str) -> SharedString {
     SharedString::from(format!("icons/{name}.svg"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_images_render_with_the_offline_graphics_stack() {
+        for &(name, data) in list::ICONS {
+            if name.ends_with(".png") {
+                assert!(image::load_from_memory(data).is_ok(), "{name}");
+                continue;
+            }
+            let tree =
+                resvg::usvg::Tree::from_data(data, &resvg::usvg::Options::default()).unwrap();
+            for size in [16, 24, 48] {
+                let mut pixels = resvg::tiny_skia::Pixmap::new(size, size).unwrap();
+                let scale = size as f32 / tree.size().width();
+                resvg::render(
+                    &tree,
+                    resvg::tiny_skia::Transform::from_scale(scale, scale),
+                    &mut pixels.as_mut(),
+                );
+                assert!(pixels.pixels().iter().any(|p| p.alpha() != 0), "{name}");
+            }
+        }
+    }
+}

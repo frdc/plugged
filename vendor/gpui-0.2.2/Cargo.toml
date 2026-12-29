@@ -278,6 +278,9 @@ version = "2.5.9"
 
 [dependencies.image]
 version = "0.25.1"
+# No AVIF or OpenEXR assets. Avoid pulling in rav1e and pulp.
+default-features = false
+features = ["rayon", "bmp", "dds", "ff", "gif", "hdr", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp"]
 
 [dependencies.inventory]
 version = "0.3.19"
@@ -329,7 +332,7 @@ version = "0.2.2"
 package = "gpui_refineable"
 
 [dependencies.resvg]
-version = "0.45.0"
+version = "0.50.0"
 features = [
     "text",
     "system-fonts",
@@ -373,7 +376,7 @@ features = ["union"]
 version = "2.0"
 
 [dependencies.stacksafe]
-version = "0.1"
+version = "1.0.3"
 
 [dependencies.strum]
 version = "0.27.2"
@@ -390,7 +393,7 @@ version = "=0.9.0"
 version = "2.0.12"
 
 [dependencies.usvg]
-version = "0.45.0"
+version = "0.50.0"
 default-features = false
 
 [dependencies.util]

@@ -459,6 +459,8 @@ struct WindowInvalidatorInner {"""),
     # The vendored offline build must not regain the upstream HTTP client.
     subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "--directory=vendor/gpui-0.2.2",
                     "tools/gpui-offline.patch"], cwd=ROOT, check=True)
+    subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "--directory=vendor/gpui-0.2.2",
+                    "tools/gpui-graphics.patch"], cwd=ROOT, check=True)
     print(f"patched gpui in {DEST.relative_to(ROOT)}")
 
 

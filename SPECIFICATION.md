@@ -111,7 +111,7 @@ Each feature has an ID used in issues and commits. Phase: **M1** first Windows r
 | F04 | KPI strip and Issues list | Five tiles (Devices, Full speed, Slow links, Dropouts, No driver). Issue tiles open the **Issues** tab: a plain list, one line each, newest first, with what to try. Right-click copies the message alone (for a search engine) or with the advice and hardware ID (for an AI), without the user's own device names or serials. | ✓ | ✓ | ✓ | M1 |
 | F05 | Drive dropout detection | A storage device that is removed and returns with the same identity within 60 s, without the user ejecting it, counts as a dropout. Count per day, time of last, gap length. Issue raised at 1+ per day. | ✓ | ✓ | ✓ | M1 |
 | F06 | Tray popover | Tray icon (menu bar on macOS) with a dot when there are issues. Popover: issues, recently connected, counts per bus, Open window. | ✓ | ✓ | ◐ (needs a StatusNotifier host) | M1 |
-| F07 | Online search | Removed in this offline fork. | — | — | — | — |
+| F07 | Online search | Explicit browser action for the selected device and displayed query only. | ✓ | ✓ | ✓ | M1 |
 | F08 | Dark, light, follow system | Both themes, default follows the OS and changes live. | ✓ | ✓ | ✓ | M1 |
 | F09 | Device-specific icons | Every kind in section 4 has its own icon; buses, statuses and actions too (DESIGN.md). | ✓ | ✓ | ✓ | M1 |
 | F10 | Scan for hardware changes | Title-bar button and F5. Re-reads all buses (read-only, see section 3), then says "Scanned · 2 changes" or "no changes" in the status bar. The list also updates live on plug events. | ✓ | ✓ | ✓ | M1 |
@@ -148,13 +148,14 @@ Each feature has an ID used in issues and commits. Phase: **M1** first Windows r
 | F41 | Driver details | Driver name, file, version, date, provider; "No driver" issue with a search link. Read-only. | ✓ | ◐ (kext/dext name) | ✓ (kernel module) | M1 |
 | F42 | Name devices and ports | Rename any device or port ("Dock", "Desk keyboard"). Stored by stable identity (VID/PID + serial or port path). Never written to the OS. | ✓ | ✓ | ✓ | M2 |
 | F43 | Device history | First seen, last seen, total time connected, speeds seen, dropouts. Per device, 30 days. | ✓ | ✓ | ✓ | M2 |
+| F44 | Local Fleet | Compare reports selected by the user. No publication, shared folders or background refresh. | ✓ | ✓ | ✓ | M2 |
 
 ### 5.5 Power users
 
 | ID | Feature | Done when | Win | mac | Linux | Phase |
 |---|---|---|---|---|---|---|
 | F50 | CLI: `plugged` | `plugged` (summary), `plugged list [--json]`, `plugged issues`, `plugged watch`, `plugged report [--md/--json/--csv]`. Same data as the app. Exit code 1 when there are issues (for scripts). | ✓ | ✓ | ✓ | M2 |
-| F51 | Export report | Copy as Markdown; save JSON or CSV. JSON uses report-local identifiers. Review display names before sharing. | ✓ | ✓ | ✓ | M1 |
+| F51 | Export report | Copy as Markdown; save JSON or CSV. Default JSON uses report-local identifiers. Full private JSON requires explicit opt-in. Review display names before sharing. | ✓ | ✓ | ✓ | M1 |
 | F52 | Command palette | Ctrl+K (Cmd+K): every action, every device, every setting. | ✓ | ✓ | ✓ | M2 |
 | F53 | Filter syntax | In the find box: free text, plus `bus:usb`, `kind:input`, `speed:<5gbps`, `status:issue`, `port:"rear 3"`, `vendor:0bda`. Documented in the box's help. | ✓ | ✓ | ✓ | M2 |
 | F54 | Hide virtual devices | Section 4. | ✓ | ✓ | ✓ | M1 |
@@ -212,7 +213,7 @@ sysfs (`/sys/bus/usb/devices/*/speed`, `bMaxPower`, `/sys/bus/pci/devices/*/curr
 - **Scan (F5):** re-queries everything (section 3), diffs against the current model, reports the count of changes.
 - **Selection:** clicking a device selects it and opens the detail panel. Esc clears. Arrow keys move through the list or cards.
 - **Text never wraps** in rows, cells and card lines: one line, ellipsis, full text in a tooltip (DESIGN.md).
-- **Privacy.** Local operation only. No update checks, web search or shared report folder. Device IDs and raw properties are excluded from JSON reports.
+- **Privacy.** Local operation only. No update checks or shared report folder. Device IDs and raw properties are excluded from default JSON reports. Only a manual search opens the browser.
 - **Data on disk:** settings, names (F42) and the 30-day event log (F30, F43) in the OS's app-data folder (next to the exe in portable mode). Clear history in Settings.
 
 ## 8. Release and packaging

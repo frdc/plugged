@@ -76,6 +76,7 @@ fn main() {
             KeyBinding::new("secondary-shift-l", view::ToggleTheme, None),
             KeyBinding::new("escape", view::ClearSelection, None),
             KeyBinding::new("secondary-shift-c", view::CopyId, None),
+            KeyBinding::new("secondary-shift-g", view::SearchOnline, None),
             KeyBinding::new("secondary-f", view::FocusFind, None),
             KeyBinding::new("secondary-q", view::Quit, None),
             KeyBinding::new("secondary-d", view::TogglePanel, None),

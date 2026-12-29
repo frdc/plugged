@@ -4,6 +4,13 @@ All notable changes to Plugged. Dates are UTC.
 
 ## [Unreleased]
 
+### Local Fleet and private reports
+
+- Restored F44 as a session-only viewer for selected local JSON reports, sorted by severity.
+- Added a confirmed private full snapshot to F51 and `report --json --full`. Filtered JSON remains the default.
+- Restored F07 as a manual external browser search with four fixed providers. No update service.
+- Migrated SVG text to HarfRust and Skrifa, upgraded StackSafe and excluded unused AVIF and OpenEXR codecs. The Windows x64 dependency tree no longer contains paste, proc-macro-error2, rustybuzz or ttf-parser.
+
 ### Offline fork
 
 - Removed the updater, browser actions, remote image client, Fleet sharing and upstream binary installation scripts.

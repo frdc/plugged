@@ -34,6 +34,34 @@ pub fn markdown(snap: &Snapshot, issues: &[Issue]) -> String {
     out
 }
 
+fn generated_at() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// Explicit private export only. Keep separate from the filtered allowlist.
+/// Include the full snapshot, including hidden devices and diagnostic notes.
+pub fn full_json(snap: &Snapshot, issues: &[Issue], host: &str) -> String {
+    #[derive(serde::Serialize)]
+    struct Full<'a> {
+        plugged: &'static str,
+        generated_at: u64,
+        host: &'a str,
+        #[serde(flatten)]
+        snapshot: &'a Snapshot,
+        issues: &'a [Issue],
+    }
+    serde_json::to_string_pretty(&Full {
+        plugged: env!("CARGO_PKG_VERSION"),
+        generated_at: generated_at(),
+        host,
+        snapshot: snap,
+        issues,
+    })
+    .unwrap_or_default()
+}
+
 pub fn json(snap: &Snapshot, issues: &[Issue]) -> String {
     use serde_json::json;
     // OS identifiers can contain serials, including in port and issue references.
@@ -86,7 +114,7 @@ pub fn json(snap: &Snapshot, issues: &[Issue]) -> String {
         })
     });
     let v = json!({
-        "plugged": env!("CARGO_PKG_VERSION"), "devices": devices, "ports": ports,
+        "plugged": env!("CARGO_PKG_VERSION"), "generated_at": generated_at(), "devices": devices, "ports": ports,
         "board": board, "issues": issues
     });
     serde_json::to_string_pretty(&v).unwrap_or_default()

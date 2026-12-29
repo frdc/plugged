@@ -87,7 +87,7 @@ Event-driven, no polling, no web view, no background service. Measured on Window
 
 ## Build this fork
 
-The app and CLI work without an internet connection. This fork removes the updater, remote image loading, web search and Fleet sharing. Old settings cannot enable those features. The AI integration is optional and uses local standard input and output. External agents may send data to their own providers.
+The app and CLI work without an internet connection. This fork removes the updater, remote image loading and automatic Fleet sharing. Old settings cannot enable those features. Search online opens your default browser only on request. Review the displayed model and USB vendor/product codes before using it. The AI integration is optional and uses local standard input and output. External agents may send data to their own providers.
 
 ### What you need
 
@@ -149,7 +149,15 @@ or in a client's config: `{ "mcpServers": { "plugged": { "command": "plugged", "
 
 ## Privacy
 
-JSON reports use report-local device and port numbers. They omit the computer name, OS identifiers, raw properties and eject targets. Review display names before sharing. See [PRIVACY.md](PRIVACY.md).
+### Local Fleet and private reports
+
+In **All → Fleet**, click **Import JSON…** and select reports from local storage or a USB drive. Use Ctrl+K and search for Fleet if the window is narrow. Reports are ranked by problems, then warnings. Click a row for advice. Select a file again to refresh it. Clear list forgets imported summaries without deleting any files. Closing the application also clears the list.
+
+Use **Export → JSON** on each computer and choose a descriptive filename. Default JSON reports use report-local device and port numbers. They omit the computer name, OS identifiers, raw properties and eject targets. Review display names before sharing. See [PRIVACY.md](PRIVACY.md).
+
+For private diagnosis use **Export → Full JSON… → Save private file…** and choose a new local file. The CLI equivalent is `plugged report --json --full` on standard output. It contains the full scan, including hidden devices, computer name, raw properties, identifiers and possible serial numbers. Keep it out of synced folders, shared logs and support tickets. Fleet accepts both formats and original Plugged JSON reports. Select up to 64 reports, each at most 16 MiB. The command line does not publish files to a shared folder.
+
+**Search online** in device details or Ctrl+Shift+G sends the displayed search text to your browser. Choose Google, DuckDuckGo, Bing or DeviceHunt in the dropdown. This feature needs internet in the browser. Fleet imports never open links.
 
 ## For contributors
 

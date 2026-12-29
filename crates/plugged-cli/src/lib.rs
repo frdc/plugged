@@ -52,7 +52,8 @@ pub fn is_command(arg: &std::ffi::OsStr) -> bool {
 
 /// The options every command understands. Anything else that starts with
 /// `--` is a mistake; a single `-` starts a negated filter key.
-const FLAGS: [&str; 8] = [
+const FLAGS: [&str; 9] = [
+    "--full",
     "--json",
     "--all",
     "--ids",
@@ -116,6 +117,17 @@ pub fn run(args: Vec<String>) -> u8 {
             "Unknown option: {bad}. Options: --json, --all, --ids (and for report: --md, --csv).\nSee: plugged help {}",
             cmd.unwrap_or("")
         );
+        return 2;
+    }
+    if has("--full")
+        && (cmd != Some("report")
+            || !has("--json")
+            || args
+                .iter()
+                .skip(1)
+                .any(|a| !matches!(a.as_str(), "--full" | "--json")))
+    {
+        eprintln!("Use report --json --full for private output with raw identifiers.");
         return 2;
     }
     // Positional arguments after the command.
@@ -374,7 +386,9 @@ pub fn run(args: Vec<String>) -> u8 {
             }
         }
         Some("report") => {
-            let out = if json {
+            let out = if has("--full") {
+                report::full_json(&snap, &list, &plugged_probe::host_name())
+            } else if json {
                 report::json(&snap, &list)
             } else if has("--csv") {
                 report::csv(&snap)

@@ -1,0 +1,46 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 0d16fd3..b2a4670 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -279,4 +279,7 @@ version = "2.5.9"
+ [dependencies.image]
+ version = "0.25.1"
++# No AVIF or OpenEXR assets. Avoid pulling in rav1e and pulp.
++default-features = false
++features = ["rayon", "bmp", "dds", "ff", "gif", "hdr", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp"]
+
+ [dependencies.inventory]
+@@ -330,5 +333,5 @@ package = "gpui_refineable"
+
+ [dependencies.resvg]
+-version = "0.45.0"
++version = "0.50.0"
+ features = [
+     "text",
+@@ -374,5 +377,5 @@ version = "2.0"
+
+ [dependencies.stacksafe]
+-version = "0.1"
++version = "1.0.3"
+
+ [dependencies.strum]
+@@ -391,5 +394,5 @@ version = "2.0.12"
+
+ [dependencies.usvg]
+-version = "0.45.0"
++version = "0.50.0"
+ default-features = false
+
+diff --git a/src/elements/img.rs b/src/elements/img.rs
+index 095e1f7..5946eff 100644
+--- a/src/elements/img.rs
++++ b/src/elements/img.rs
+@@ -197,6 +197,6 @@ impl Img {
+         // This is the list in [image::ImageFormat::from_extension] + `svg`
+         &[
+-            "avif", "jpg", "jpeg", "png", "gif", "webp", "tif", "tiff", "tga", "dds", "bmp", "ico",
+-            "hdr", "exr", "pbm", "pam", "ppm", "pgm", "ff", "farbfeld", "qoi", "svg",
++            "jpg", "jpeg", "png", "gif", "webp", "tif", "tiff", "tga", "dds", "bmp", "ico",
++            "hdr", "pbm", "pam", "ppm", "pgm", "ff", "farbfeld", "qoi", "svg",
+         ]
+     }

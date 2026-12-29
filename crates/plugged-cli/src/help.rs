@@ -17,7 +17,7 @@ Commands:
   ports              Ports and slots, and what's plugged into each
   issues             Issues only; exit code 1 when there are any
   leftovers          Windows: devices, pairings and drivers it keeps but doesn't use
-  report             A full report: --md (default), --json or --csv
+  report             A report: --md (default), --json [--full] or --csv
   agents             A guide for AI agents and scripts that use this command
   skill              The same as an agent skill (SKILL.md) for Claude Code and others
   mcp                MCP server on stdin/stdout for AI apps (turn on: Settings › AI agents)
@@ -140,13 +140,15 @@ On macOS and Linux it says there's nothing to list. Exit code: 0.
 pub const REPORT: &str = "\
 plugged report: the whole picture in one file.
 
-Usage: plugged report [--md | --json | --csv]
+Usage: plugged report [--md | --json [--full] | --csv]
 
   --md     Markdown (the default): issues, then a table of devices
   --json   devices, ports, board and issues with report-local IDs
+  --json --full   PRIVATE. Includes computer name, hidden devices, OS IDs,
+                  possible serial numbers and raw properties. Keep local.
   --csv    one row per device: name, kind, bus, running, capable, IDs
 
-OS instance IDs and raw properties are omitted. Review display names before sharing.
+Default JSON omits OS instance IDs and raw properties. Review display names before sharing.
 ";
 
 pub const AGENTS: &str = include_str!("../../../docs/agents.md");
@@ -258,7 +260,8 @@ anything that can carry a serial number: OS device IDs, raw OS properties and
 Leftovers' remove commands. Ask for them with --ids (MCP: include_ids), only
 when you need them, for example to remove a leftover device.
 
-The JSON report omits OS identifiers, raw properties and the computer name.
+The default JSON report omits OS identifiers, raw properties and the computer name.
+Only report --json --full includes all of these. Keep that file private.
 ";
 
 /// A command's or topic's page.

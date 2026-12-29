@@ -11,6 +11,31 @@
 
 use plugged_core::Snapshot;
 
+pub mod reports;
+
+/// Only requested for an explicit private export.
+#[cfg_attr(unix, allow(unsafe_code))]
+pub fn host_name() -> String {
+    #[cfg(windows)]
+    {
+        std::env::var("COMPUTERNAME").unwrap_or_default()
+    }
+    #[cfg(unix)]
+    {
+        let mut buf = [0u8; 256];
+        // SAFETY: gethostname only reads the local machine name into this valid buffer.
+        if unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) } == 0 {
+            let n = buf.iter().position(|b| *b == 0).unwrap_or(buf.len());
+            return String::from_utf8_lossy(&buf[..n]).into_owned();
+        }
+        String::new()
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        String::new()
+    }
+}
+
 mod common;
 mod ids;
 mod smbios;

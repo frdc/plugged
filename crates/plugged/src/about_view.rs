@@ -55,7 +55,7 @@ impl Main {
             .child(div().text_color(t.muted).child(
                 "See what's plugged in, how it's connected, and whether it runs as fast as it can.",
             ))
-            .child(div().text_color(t.muted).child("This build works offline. It has no update service, online search or Fleet sharing."))
+            .child(div().text_color(t.muted).child("No updater or automatic sharing. Fleet imports local files only. Search online opens your browser on request."))
             .child(div().text_color(t.faint).child("frdc/plugged · AGPL-3.0-or-later"))
             .into_any_element()
     }

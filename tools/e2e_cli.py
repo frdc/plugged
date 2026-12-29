@@ -16,6 +16,11 @@ import subprocess
 import sys
 import tempfile
 
+# Keep repeated child processes off the interactive desktop on Windows.
+def invoke(*args, **kwargs):
+    return subprocess.run(*args, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), **kwargs)
+
+
 BIN = sys.argv[1] if len(sys.argv) > 1 else "plugged"
 if pathlib.Path(BIN).exists():
     BIN = str(pathlib.Path(BIN).resolve())
@@ -23,7 +28,7 @@ failures = []
 
 
 def run(*args, ok=(0,)):
-    p = subprocess.run([BIN, *args], capture_output=True, text=True, encoding="utf-8", timeout=120)
+    p = invoke([BIN, *args], capture_output=True, text=True, encoding="utf-8", timeout=120)
     if p.returncode not in ok:
         failures.append(f"`plugged {' '.join(args)}` exited {p.returncode}: {p.stderr.strip()[:300]}")
     return p.stdout
@@ -70,6 +75,13 @@ check(len(rows) - 1 == len(report.get("devices", [])), "report --csv has a row p
 md = run("report", "--md")
 check(md.startswith("# Plugged report"), "report --md starts with its title")
 
+full = json.loads(run("report", "--json", "--full"))
+check(all(k in full for k in ("host", "notes", "devices", "ports", "board", "issues")), "private snapshot fields")
+check(all({"instance_ids", "raw", "extra", "driver", "battery", "power_ma", "polling_hz"} <= d.keys()
+          for d in full["devices"]), "full report preserves technical details")
+check(all(r.get("generated_at", 0) > 0 for r in [report, full]), "Fleet timestamps")
+for args in [("report", "--full"), ("list", "--json", "--full"), ("report", "--json", "--full", "--csv")]:
+    check(not run(*args, ok=(2,)), "reject ambiguous private flags")
 check("host" not in report, "report omits the computer name")
 check(all(not {"instance_ids", "raw", "eject", "extra", "search_query"}.intersection(d)
           for d in report["devices"]), "report omits raw identifiers")
@@ -79,7 +91,7 @@ with tempfile.TemporaryDirectory() as d:
     run("report", "--json", "--to", d, ok=(2,))
     check(not list(pathlib.Path(d).iterdir()), "legacy sharing never writes a report")
 
-p = subprocess.run([BIN, "no-such-command"], capture_output=True, text=True)
+p = invoke([BIN, "no-such-command"], capture_output=True, text=True)
 check(p.returncode == 2 and "Usage" in p.stderr, "an unknown command exits 2 with the usage")
 
 # --json everywhere, for scripts and agents (plugged help json).
@@ -95,9 +107,9 @@ if devs["devices"]:
     one = json.loads(run("device", devs["devices"][0]["id"], "--json"))
     check(one.get("id") == devs["devices"][0]["id"], "device <handle> --json finds that device")
     check("os_ids" not in one, "device --json leaves OS IDs out unless --ids")
-p = subprocess.run([BIN, "device", "no such device at all"], capture_output=True, text=True)
+p = invoke([BIN, "device", "no such device at all"], capture_output=True, text=True)
 check(p.returncode == 2, "device with no match exits 2")
-p = subprocess.run([BIN, "list", "--bogus"], capture_output=True, text=True)
+p = invoke([BIN, "list", "--bogus"], capture_output=True, text=True)
 check(p.returncode == 2, "an unknown option exits 2")
 
 # Help: every command has a page, by both spellings.
@@ -116,10 +128,10 @@ msgs = [
 fresh = tempfile.mkdtemp()
 off_env = {k: v for k, v in os.environ.items() if k != "PLUGGED_MCP"}
 off_env.update({"APPDATA": fresh, "HOME": fresh, "XDG_CONFIG_HOME": fresh})
-off = subprocess.run([BIN, "mcp"], input=json.dumps(msgs[0]) + "\n", capture_output=True, text=True,
+off = invoke([BIN, "mcp"], input=json.dumps(msgs[0]) + "\n", capture_output=True, text=True,
                      encoding="utf-8", timeout=120, env=off_env)
 check(off.returncode == 1 and "off" in off.stdout, "mcp is off until Settings turns it on")
-p = subprocess.run([BIN, "mcp"], input="\n".join(json.dumps(m) for m in msgs) + "\n",
+p = invoke([BIN, "mcp"], input="\n".join(json.dumps(m) for m in msgs) + "\n",
                    capture_output=True, text=True, encoding="utf-8", timeout=120,
                    env={**os.environ, "PLUGGED_MCP": "on"})
 answers = {a["id"]: a for a in map(json.loads, p.stdout.splitlines())}

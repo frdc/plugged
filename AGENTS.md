@@ -25,11 +25,11 @@ Plugged is read-only. This rule beats every other rule, feature request or short
 8. Keep the performance budgets in SPECIFICATION.md §2. A change that may affect them says how it was measured.
 9. Text in rows, cells, cards and tabs never wraps (DESIGN.md). New components follow the states list in DESIGN.md.
 10. SPDX licence header on every source file (once the licence is chosen).
-11. Dependencies: check licence and size first; `cargo deny check` must pass. No web views, runtime downloads, update checks, browser searches or Fleet sharing.
+11. Dependencies: check licence and size first; `cargo deny check` must pass. No web views, runtime downloads, update checks or automatic Fleet sharing. Browser searches require an explicit user action for a local device.
 
 ## 3. Privacy
 
-No telemetry, no analytics, no accounts. Keep the app offline. Never export raw OS identifiers or unique device keys in reports.
+No telemetry, no analytics, no accounts. Keep the app offline. Exclude raw OS identifiers and unique device keys from default reports. Full private JSON requires a separate opt-in every time. Fleet only imports local files selected by the user.
 
 ## 4. Tests
 
