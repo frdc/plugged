@@ -4,27 +4,15 @@
 
 <h1 align="center">Plugged</h1>
 
-<p align="center">
-  <a href="https://github.com/TriptoAfsin/plugged/releases/latest"><img src="https://badgen.net/github/tag/TriptoAfsin/plugged?label=release" alt="Latest release"></a>
-  <a href="https://github.com/TriptoAfsin/plugged/releases"><img src="https://badgen.net/github/assets-dl/TriptoAfsin/plugged?label=latest%20release%20downloads" alt="Downloads of the latest release"></a>
-  <a href="LICENSE"><img src="https://badgen.net/badge/licence/AGPL-3.0/blue" alt="Licence: AGPL-3.0"></a>
-  <img src="https://badgen.net/badge/platforms/Windows%20%7C%20macOS%20%7C%20Linux/blue" alt="Windows, macOS and Linux">
-  <img src="https://badgen.net/badge/built%20with/Rust%20%2B%20GPUI/orange" alt="Built with Rust and GPUI">
-</p>
-
 <p align="center"><b>See what's plugged into your computer, how it's connected, and whether it runs at full speed.</b><br>
 A small, fast, native hardware inspector for Windows, macOS and Linux, written in Rust with GPUI.</p>
-
-<p align="center">
-  <a href="https://apps.microsoft.com/detail/9P38FWN441Z7"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Download Plugged from the Microsoft Store"></a>
-</p>
 
 <p align="center">
   <img src="docs/screenshots/main-dark-cards.png" width="900" alt="Plugged main window in the dark theme: KPI tiles, filter chips, port cards with lane bars, and the detail panel for a sound card with a Windows problem code">
 </p>
 
 > [!NOTE]
-> **Early days.** Device reading works on Windows, macOS and Linux; Windows has the most detail so far. The screenshots are of the real app on a Windows desktop. The plan is in [SPECIFICATION.md](SPECIFICATION.md) and the look in [DESIGN.md](DESIGN.md).
+> This is the offline fork of TriptoAfsin/plugged. Screenshots may show older controls. Build from this repository to get the offline version. Device reading works on Windows, macOS and Linux; Windows has the most detail so far. The screenshots are of the real app on a Windows desktop. The plan is in [SPECIFICATION.md](SPECIFICATION.md) and the look in [DESIGN.md](DESIGN.md).
 
 ## Why
 
@@ -39,14 +27,12 @@ Device Manager lists your hardware but never tells you that your 10 Gbps SSD is 
 - **Drive dropouts**: drives that disconnect and come back on their own, counted with times.
 - **Bottlenecks explained**: which part limits the speed (port, hub, slot or device), in one sentence.
 - **Free ports**: the USB ports, PCIe and M.2 slots and SATA ports with nothing plugged in, as a card and as a filter (Filter › Free ports).
-- **Search online** for any device, by model and hardware ID (never your drive labels or serials), on Google, DuckDuckGo, Bing or a hardware-ID site.
 - **Scan for hardware changes** (F5), plus live updates whenever something is plugged in or removed.
 - **Board view**: which devices get PCIe lanes from the CPU and which share the chipset's link, the board's PCIe and M.2 slots, and whether each device is on the back panel, the front panel or the board itself, with an optional drawing of the board.
 - **Network links**: each wired and Wi-Fi adapter's negotiated speed, duplex and error counters, and Wi-Fi channel, band, standard and signal. A gigabit adapter stuck at 100 Mbps, a half-duplex link or errors piling up become issues with what to check (the cable, the switch port).
 - **Drive health**: what each drive says about itself (Healthy, Warning, Failing), with temperature, wear and hours of use where the system shows them.
 - **Log**: every connect, disconnect, dropout, speed change and scan for the last 30 days.
 - **Leftovers** (Windows): devices Windows remembers that aren't connected, paired Bluetooth devices that aren't connected, and old driver packages, each marked safe, careful or leave alone, with the command to remove it yourself.
-- **Fleet**: many computers in one view through a shared folder, worst first. No server, no account.
 - **Safe eject** for drives, **notifications** for dropouts and new problems, **rename** devices, **export** a Markdown, JSON or CSV report, and a find box that understands `bus:usb is:slow speed:<5g`.
 - **The `plugged` command**: the same data in a terminal, for scripts, cron and headless machines.
 - **Tray icon** with a dot while there are problems. Click it to open the window; right-click for a menu with the issues, recently connected devices, Scan, Settings and the MCP server's status.
@@ -95,109 +81,13 @@ Device Manager lists your hardware but never tells you that your 10 Gbps SSD is 
 
 Plugged **only reads**. It never installs, updates or disables drivers, never changes power, USB or PCIe settings, never resets ports or devices, and never writes to a disk. Drive health is read with read-only queries. The one action it can take is **Safe eject**, through your operating system's own eject, the same as the system tray. Anything riskier opens Device Manager (or its macOS and Linux equivalents) so you do it there on purpose. Details: [SPECIFICATION.md §3](SPECIFICATION.md#3-safety-plugged-never-harms-the-computer).
 
-## Features
-
-| | |
-|---|---|
-| **Done** (Windows, macOS, Linux) | Inventory, motherboard, CPU and BIOS details, running vs capable speeds, display refresh rate check, speed notes, cards, table and Board views (PCIe lane map), KPI strip and Issues, drive dropouts, bottleneck explainer, Free ports, Search online, Scan and live updates, event log, Safe eject, network link speed, duplex, errors and Wi-Fi, drive health, notifications, Leftovers (Windows), Fleet, device names, raw properties, USB power draw, filter syntax, Markdown/JSON/CSV export, the `plugged` command, dark and light themes, update check, installers for every system plus Homebrew, Scoop, Flatpak and a portable build, tray icon and menu, Settings, accent colours, command palette, tree view, Back and Forward, MCP server and agent skill |
-| **In progress** | Exact USB top speeds on macOS |
-| **Next** | Best free port (naming the faster port to move a device to), display resolution and bit depth over the link, live throughput, device history, translations, USB-C charging and cable details where the system exposes them |
-
-The full list, with what "done" means for each feature and per-system support, is in [SPECIFICATION.md §5](SPECIFICATION.md#5-features).
-
 ## Fast and light
 
 Event-driven, no polling, no web view, no background service. Measured on Windows (details in [docs/perf.md](docs/perf.md)): about 0 % CPU when idle, window open or minimised, and 75 to 120 MB of memory with the window open, most of it the graphics driver.
 
-## Install
+## Build this fork
 
-> [!IMPORTANT]
-> **Plugged is not malware.** Windows Defender, SmartScreen, macOS or another antivirus may warn about or block the download. For files from our [Releases page](https://github.com/TriptoAfsin/plugged/releases), that is a false positive: they aren't code-signed yet, and security tools often distrust new, unsigned apps.
->
-> Plugged is open source, and its downloads are built from this repository's code by GitHub Actions. To be sure you have the real file, compare its SHA-256 with `SHA256SUMS.txt` in the same release. [Why aren't the downloads signed?](#why-arent-the-downloads-signed)
-
-Downloads are on the [releases page](https://github.com/TriptoAfsin/plugged/releases/latest). On Windows you can also get it from the [Microsoft Store](https://apps.microsoft.com/detail/9P38FWN441Z7): the Store build is signed and updates itself.
-
-| System | Download |
-|---|---|
-| Windows 10/11 | `Plugged_<v>_x64_setup.exe` (installs to Program Files for all users; asks for administrator rights once, to install; an earlier copy in AppData is moved over automatically) or the portable `.zip` (no install, no admin) |
-| macOS 13+ | `Plugged_<v>_aarch64.dmg` (Apple silicon) or `Plugged_<v>_x86_64.dmg` (Intel) |
-| Linux | `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE), `.AppImage`, `.flatpak` or `.tar.gz` (x86_64; aarch64 except the Flatpak) |
-
-Or with a package manager:
-
-```bash
-# macOS (Homebrew)
-brew install --cask triptoafsin/tap/plugged
-```
-
-```powershell
-# Windows (Scoop): installs for your account, no administrator prompt
-scoop bucket add triptoafsin https://github.com/TriptoAfsin/scoop-bucket
-scoop install triptoafsin/plugged
-```
-
-Both put the `plugged` command on your PATH and pick up new releases within the hour (`brew upgrade`, `scoop update plugged`). The Homebrew cask removes macOS's quarantine flag after installing (see below), so Plugged opens straight away.
-
-Plugged reads devices on **Windows**, **macOS** and **Linux**. A few things are Windows-only for now: Windows problem codes and free USB ports. Bluetooth devices are listed on Windows and macOS; Linux lists the radio, not what's paired. On Linux, memory modules need root (`sudo plugged list`); otherwise Plugged shows the total.
-
-**One-line install.** These fetch the right download for your system from GitHub releases, check it against the release's SHA-256 checksums and install it for your account:
-
-```bash
-# Linux and macOS: the app, and the plugged command in ~/.local/bin
-curl -fsSL https://plugged.t21.dev/install.sh | sh
-# Options: a version, a place, build from source, the command only, or remove
-curl -fsSL https://plugged.t21.dev/install.sh | sh -s -- --version 0.5.0 --prefix ~/.local
-curl -fsSL https://plugged.t21.dev/install.sh | sh -s -- --from-source
-curl -fsSL https://plugged.t21.dev/install.sh | sh -s -- --cli
-curl -fsSL https://plugged.t21.dev/install.sh | sh -s -- --uninstall
-```
-
-```powershell
-# Windows: the portable build, for your account, no administrator prompt
-irm https://plugged.t21.dev/install.ps1 | iex
-# With options
-& ([scriptblock]::Create((irm https://plugged.t21.dev/install.ps1))) -Version 0.5.0
-& ([scriptblock]::Create((irm https://plugged.t21.dev/install.ps1))) -Uninstall
-```
-
-The scripts are [tools/install.sh](tools/install.sh) and [tools/install.ps1](tools/install.ps1); read them first if you like.
-
-**Unsigned builds.** The downloads aren't code-signed yet. Every release lists the SHA-256 checksum of each file.
-
-On Windows, SmartScreen may say "Windows protected your PC": choose More info, then Run anyway.
-
-On macOS, the first launch may say Plugged "is damaged and can't be opened" or "cannot be verified". It isn't damaged: macOS says this about any app that isn't signed and notarised. After dragging Plugged to Applications, either:
-
-- run this once in Terminal, then open Plugged as usual (it removes only the quarantine flag macOS puts on downloads):
-
-  ```bash
-  xattr -dr com.apple.quarantine /Applications/Plugged.app
-  ```
-
-- or, on macOS 15 (Sequoia) and later: try to open Plugged once, then go to System Settings › Privacy & Security, scroll to Security and click Open Anyway.
-- or, on macOS 14 and earlier: right-click Plugged in Applications and choose Open, then Open again.
-
-**Flatpak.** Install the bundle with `flatpak install --user Plugged_*_x86_64.flatpak`; Flatpak fetches the Freedesktop runtime from [Flathub](https://flathub.org/setup).
-
-**AppImage.** `chmod +x Plugged_*.AppImage` and run it. The `.tar.gz` installs for your user with `./install.sh` (and `./install.sh --remove` takes it away).
-
-## Build from source
-
-For tinkerers, homelabs, other Linux distributions and CPUs the downloads don't cover (RISC-V, 32-bit ARM, PowerPC), or older systems. Plugged is plain Rust: one `cargo build`.
-
-### The short way
-
-```bash
-git clone https://github.com/TriptoAfsin/plugged
-cd plugged
-tools/install_from_source.sh          # the app and the plugged command, into ~/.local
-tools/install_from_source.sh --cli    # only the plugged command
-tools/install_from_source.sh --remove # take it away
-PREFIX=/usr/local sudo -E tools/install_from_source.sh   # for everyone
-```
-
-The script checks for the libraries below, builds a release, and installs the command, the menu entry, the icons and the AppStream file. It needs root only if `PREFIX` does. The one-line installer does the same with `--from-source` or `--cli`.
+The app and CLI work without an internet connection. This fork removes the updater, remote image loading, web search and Fleet sharing. Old settings cannot enable those features. The AI integration is optional and uses local standard input and output. External agents may send data to their own providers.
 
 ### What you need
 
@@ -217,9 +107,12 @@ The script checks for the libraries below, builds a release, and installs the co
 
 ### By hand
 
+Fetch the locked dependencies once on a connected development machine. For an air-gapped build, use a vendored source bundle with the required Rust toolchain and OS build tools already installed. Skip the fetch in that case.
+
 ```bash
-cargo build --release --locked -p plugged       # the app (on macOS and Linux also the command)
-cargo build --release --locked -p plugged-cli   # the command alone: no GUI, no GPU
+cargo fetch --locked                            # connected setup only
+cargo build --release --frozen -p plugged       # the app (on macOS and Linux also the command)
+cargo build --release --frozen -p plugged-cli   # the command alone: no GUI, no GPU
 ./target/release/plugged                        # open the window
 ./target/release/plugged-cli summary            # or: list, ports, issues, report --json
 ```
@@ -233,7 +126,7 @@ The command reads the same data as the app and suits scripts, cron and monitorin
 ```bash
 plugged summary                 # devices, links at full speed, issues
 plugged issues                  # exit code 1 when there are any
-plugged report --json > "$(hostname).json"
+plugged report --json > report.json
 sudo plugged list               # Linux: memory module details need root
 plugged list bus:usb is:slow    # filters: plugged help filter
 plugged device "Samsung T7" --json   # one device in full
@@ -254,27 +147,9 @@ claude mcp add plugged -- plugged mcp
 
 or in a client's config: `{ "mcpServers": { "plugged": { "command": "plugged", "args": ["mcp"] } } }`. Agents that use a shell can read `plugged agents` (also [docs/agents.md](docs/agents.md)) to learn the command, or load it as a skill: `plugged skill > ~/.claude/skills/plugged/SKILL.md` (also [docs/skill/SKILL.md](docs/skill/SKILL.md)). OS device IDs, which can hold serial numbers, stay out of agent output unless asked for with `--ids`.
 
-### Many computers in one view (Fleet)
-
-Plugged has no server. Point every computer at one folder they all reach (an SMB share, an NFS mount, a Syncthing folder) and each writes its report there:
-
-```bash
-# Linux and macOS, hourly from cron
-0 * * * * plugged report --json --to /mnt/homelab/plugged
-```
-
-```powershell
-# Windows, hourly with Task Scheduler
-schtasks /create /tn "Plugged report" /sc hourly /tr "plugged report --json --to \\nas\homelab\plugged"
-```
-
-Then open the **Fleet** tab on any computer with the app, choose the same folder, and every machine is listed worst first: its problems and warnings (slow links, half-duplex or erroring network links, missing drivers, dropouts) and how old its report is. A computer running the app can also tick "Put this computer's report here" instead of a scheduled task.
-
-If something doesn't build or run on your system, [open an issue](https://github.com/TriptoAfsin/plugged/issues/new) with the distribution, its version, `uname -m` and the error.
-
 ## Privacy
 
-No telemetry, no accounts, nothing uploaded. Plugged goes online for the daily update check (turn it off in Settings › Updates; it sends nothing about you or your devices) and when you click Search online or a link, and searches never include serial numbers, drive labels or user names. Details in the [Privacy Policy](PRIVACY.md); terms of use in [TERMS.md](TERMS.md).
+JSON reports use report-local device and port numbers. They omit the computer name, OS identifiers, raw properties and eject targets. Review display names before sharing. See [PRIVACY.md](PRIVACY.md).
 
 ## For contributors
 
@@ -282,19 +157,6 @@ No telemetry, no accounts, nothing uploaded. Plugged goes online for the daily u
 - [DESIGN.md](DESIGN.md): colours, type, density, icons and components.
 - [AGENTS.md](AGENTS.md): rules for people and coding agents, starting with "never harm the computer".
 - Mockups: `docs/mockups/`. Regenerate the screenshots and icon PNGs with `bash tools/screenshots.sh` (needs Chrome or Edge).
-
-## Why aren't the downloads signed?
-
-Code signing costs money every year: Apple charges $99 a year, and Windows certificates usually cost more. Plugged is free, so the downloads on GitHub aren't signed yet. If you'd rather be careful:
-
-- **Windows:** get it from the [Microsoft Store](https://apps.microsoft.com/detail/9P38FWN441Z7). Microsoft signs the Store build and keeps it up to date.
-- **Any download:** check it against the SHA-256 checksums published with each release, or build it from source.
-
-Signed downloads on every platform are the plan. [Supporting the project](#support) helps pay for the certificates.
-
-## Support
-
-This project is free and open source. If it saves you time, you can support [Team 21](https://t21.dev) on [Patreon](https://www.patreon.com/triptex). It pays for code signing, app store fees and servers. In Bangladesh? You can support in taka on [SupportKori](https://www.supportkori.com/triptex).
 
 ## Licence
 

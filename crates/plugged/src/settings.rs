@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! What Plugged remembers between runs: where its window was, the Board
-//! view's mode, where the user says devices are plugged in and the update
-//! check. Kept in a small JSON file in the per-user app data folder
+//! view's mode and where the user says devices are plugged in. Kept in a
+//! small JSON file in the per-user app data folder
 //! (SPECIFICATION.md §7), with the 30-day event log beside it.
 
 use gpui::{App, Bounds, DisplayId, Window, WindowBounds, px, size};
@@ -28,24 +28,6 @@ pub struct Settings {
     /// The Board view's last mode: "lanes", "placement" or "drawing".
     #[serde(default)]
     pub board_mode: Option<String>,
-    /// About › Check for updates once a day. On unless turned off.
-    #[serde(default = "yes")]
-    pub update_check: bool,
-    /// When the last update check got an answer (Unix seconds), so a restart
-    /// doesn't ask again the same day.
-    #[serde(default)]
-    pub update_checked_at: u64,
-    /// What that check found, shown until the next one.
-    #[serde(default)]
-    pub latest: Option<crate::update::Release>,
-    /// Settings › Updates › Install updates automatically: a new version the
-    /// check finds downloads in the background and installs when Plugged
-    /// quits (install.rs). On unless turned off.
-    #[serde(default = "yes")]
-    pub update_install: bool,
-    /// A version the user said Skip to: its title bar pill stays hidden.
-    #[serde(default)]
-    pub skipped_update: Option<String>,
     /// "dark" or "light"; none follows the system.
     #[serde(default)]
     pub theme: Option<String>,
@@ -59,20 +41,12 @@ pub struct Settings {
     /// the command reads this key itself (plugged_core::paths).
     #[serde(default)]
     pub mcp: bool,
-    /// The Search online engine, by name.
-    #[serde(default)]
-    pub engine: Option<String>,
     /// The detail panel is hidden.
     #[serde(default)]
     pub panel_hidden: bool,
     /// Names the user gave devices, by device ID (F42). Kept here only.
     #[serde(default)]
     pub names: std::collections::BTreeMap<String, String>,
-    /// The Fleet folder (F44), and whether this computer puts its report there.
-    #[serde(default)]
-    pub fleet_dir: Option<String>,
-    #[serde(default)]
-    pub fleet_share: bool,
     /// System notifications for dropouts and new problems (F31).
     #[serde(default = "yes")]
     pub notifications: bool,
@@ -87,20 +61,12 @@ impl Default for Settings {
             window: None,
             placements: Default::default(),
             board_mode: None,
-            update_check: true,
-            update_install: true,
-            update_checked_at: 0,
-            latest: None,
-            skipped_update: None,
             theme: None,
             accent: None,
             ui_scale: None,
             mcp: false,
-            engine: None,
             panel_hidden: false,
             names: Default::default(),
-            fleet_dir: None,
-            fleet_share: false,
             notifications: true,
             show_hidden: false,
         }
@@ -241,6 +207,18 @@ pub fn restore(p: WindowPlace, cx: &App) -> Option<(WindowBounds, Option<Display
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_network_settings_are_ignored() {
+        let old = r#"{"update_check":true,"update_install":true,"latest":{"version":"99"},
+            "fleet_dir":"//unused/share","fleet_share":true,"engine":"Bing","theme":"light"}"#;
+        let settings: Settings = serde_json::from_str(old).unwrap();
+        assert_eq!(settings.theme.as_deref(), Some("light"));
+        let saved = serde_json::to_string(&settings).unwrap();
+        for key in ["update_", "latest", "fleet_", "engine", "unused"] {
+            assert!(!saved.contains(key));
+        }
+    }
 
     #[test]
     fn round_trips() {

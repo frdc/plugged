@@ -4,8 +4,7 @@
     python tools/e2e_cli.py path/to/plugged[.exe]
 
 Runs every command a person or a script uses and checks what comes back:
-exit codes, that the reports parse and hold what they should, and that
-`report --json --to DIR` writes a Fleet report a reader can parse. It reads
+exit codes, local report fields and rejection of legacy sharing. It reads
 this computer only; nothing is changed or sent anywhere.
 """
 import csv
@@ -51,7 +50,7 @@ run("ports")
 run("issues", ok=(0, 1))  # 1 = there are issues, by design
 
 report = json.loads(run("report", "--json"))
-for key in ("host", "generated_at", "plugged", "devices", "ports", "issues"):
+for key in ("plugged", "devices", "ports", "issues"):
     check(key in report, f"report --json has {key!r}")
 check(isinstance(report.get("devices"), list), "report --json devices is a list")
 check(report.get("plugged") == version[8:], "report --json names the running version")
@@ -71,15 +70,14 @@ check(len(rows) - 1 == len(report.get("devices", [])), "report --csv has a row p
 md = run("report", "--md")
 check(md.startswith("# Plugged report"), "report --md starts with its title")
 
+check("host" not in report, "report omits the computer name")
+check(all(not {"instance_ids", "raw", "eject", "extra", "search_query"}.intersection(d)
+          for d in report["devices"]), "report omits raw identifiers")
+check(all(d["id"] == f"d-{i}" for i, d in enumerate(report["devices"], 1)), "local device references")
+check(all(p["id"] == f"p-{i}" for i, p in enumerate(report["ports"], 1)), "local port references")
 with tempfile.TemporaryDirectory() as d:
-    out = run("report", "--json", "--to", d).strip()
-    files = list(pathlib.Path(d).glob("*.json"))
-    check(len(files) == 1, "report --json --to writes one file")
-    check(not list(pathlib.Path(d).glob("*.tmp")), "report --json --to leaves no temporary file")
-    if files:
-        fleet = json.loads(files[0].read_text(encoding="utf-8"))
-        check(fleet.get("host") == report.get("host"), "the Fleet report names this computer")
-        check(str(files[0]) == out or files[0].name in out, "report --to prints the file it wrote")
+    run("report", "--json", "--to", d, ok=(2,))
+    check(not list(pathlib.Path(d).iterdir()), "legacy sharing never writes a report")
 
 p = subprocess.run([BIN, "no-such-command"], capture_output=True, text=True)
 check(p.returncode == 2 and "Usage" in p.stderr, "an unknown command exits 2 with the usage")

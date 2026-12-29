@@ -15,10 +15,8 @@ pub(super) enum Cmd {
     Tab(Tab),
     Theme,
     Panel,
-    Search,
     Copy,
     Export(&'static str),
-    Updates,
     About,
     Settings(settings_view::Section),
 }
@@ -91,19 +89,12 @@ impl Main {
             action("Show tree", "Ctrl+4", Cmd::View(ViewMode::Tree)),
             action("Go to Issues", "", Cmd::Tab(Tab::Issues)),
             action("Go to Log", "", Cmd::Tab(Tab::Log)),
-            action("Go to Fleet", "", Cmd::Tab(Tab::Fleet)),
             action("Dark or light", "Ctrl+Shift+L", Cmd::Theme),
             action("Show or hide the detail panel", "Ctrl+D", Cmd::Panel),
-            action(
-                "Search online for the selected device",
-                "Ctrl+Shift+G",
-                Cmd::Search,
-            ),
             action("Copy the selected device's ID", "Ctrl+Shift+C", Cmd::Copy),
             action("Export a Markdown report", "", Cmd::Export("md")),
             action("Export a JSON report", "", Cmd::Export("json")),
             action("Export a CSV report", "", Cmd::Export("csv")),
-            action("Check for updates", "", Cmd::Updates),
             action("About Plugged", "", Cmd::About),
         ]);
         if cfg!(windows) {
@@ -118,13 +109,11 @@ impl Main {
                 "Settings: Devices (virtual devices)",
                 settings_view::Section::Devices,
             ),
-            ("Settings: Updates", settings_view::Section::Updates),
             (
                 "Settings: Notifications",
                 settings_view::Section::Notifications,
             ),
             ("Settings: Log and data", settings_view::Section::Data),
-            ("Settings: Fleet", settings_view::Section::Fleet),
             ("Settings: AI agents (MCP)", settings_view::Section::Agents),
         ] {
             rows.push(Row {
@@ -205,13 +194,8 @@ impl Main {
             }
             Cmd::Theme => self.toggle_theme(window, cx),
             Cmd::Panel => self.set_panel_hidden(!self.panel_hidden, cx),
-            Cmd::Search => self.search(cx),
             Cmd::Copy => self.copy_id(cx),
             Cmd::Export(f) => self.export(f, cx),
-            Cmd::Updates => {
-                self.check_for_updates(true, cx);
-                self.open_settings(Some(settings_view::Section::Updates), cx);
-            }
             Cmd::About => self.open_settings(Some(settings_view::Section::About), cx),
             Cmd::Settings(s) => self.open_settings(Some(s), cx),
         }

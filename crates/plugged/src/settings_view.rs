@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The Settings sheet (DESIGN.md › Settings): a card over the window with a
-//! section rail. Updates and About sit at the bottom of the rail. Every
+//! section rail. About sits at the bottom of the rail. Every
 //! change applies at once and is remembered. The sheet fades and lifts in,
 //! the rail's highlight slides to the chosen section and the section
 //! settles in; closing fades it out before it goes.
@@ -14,9 +14,7 @@ pub(super) enum Section {
     Devices,
     Notifications,
     Data,
-    Fleet,
     Agents,
-    Updates,
     About,
 }
 
@@ -33,15 +31,14 @@ const STEP: f32 = 34.0;
 const CLOSE_MS: u64 = 160;
 
 impl Section {
-    const TOP: [Section; 6] = [
+    const TOP: [Section; 5] = [
         Section::Appearance,
         Section::Devices,
         Section::Notifications,
         Section::Data,
-        Section::Fleet,
         Section::Agents,
     ];
-    const BOTTOM: [Section; 2] = [Section::Updates, Section::About];
+    const BOTTOM: [Section; 1] = [Section::About];
 
     /// Every section, rail order.
     pub(super) fn every() -> Vec<Section> {
@@ -54,9 +51,7 @@ impl Section {
             Section::Devices => "Devices",
             Section::Notifications => "Notifications",
             Section::Data => "Log and data",
-            Section::Fleet => "Fleet",
             Section::Agents => "AI agents",
-            Section::Updates => "Updates",
             Section::About => "About Plugged",
         }
     }
@@ -67,9 +62,7 @@ impl Section {
             Section::Devices => "plug",
             Section::Notifications => "warn",
             Section::Data => "history",
-            Section::Fleet => "globe",
             Section::Agents => "robot",
-            Section::Updates => "refresh",
             Section::About => "info",
         }
     }
@@ -291,13 +284,12 @@ impl Main {
                     .absolute()
                     .left(px(PAD))
                     .w(px(RAIL_W - 2.0 * PAD))
-                    .top(px(Section::Updates.y() - 7.0))
+                    .top(px(Section::About.y() - 7.0))
                     .h(px(1.0))
                     .bg(t.line),
             );
         for s in Section::TOP.into_iter().chain(Section::BOTTOM) {
             let on = s == self.settings_section;
-            let badge = s == Section::Updates && self.update_pill().is_some();
             rail = rail.child(
                 div()
                     .id(SharedString::from(format!("set-{}", s.label())))
@@ -319,19 +311,7 @@ impl Main {
                         cx.listener(move |this, _: &ClickEvent, _, cx| this.set_section(s, cx)),
                     )
                     .child(ico(s.icon(), 13.0, if on { t.accent } else { t.faint }))
-                    .child(div().flex_1().min_w_0().child(s.label()))
-                    .when(badge, |e| {
-                        e.child(
-                            div()
-                                .px(px(6.0))
-                                .rounded(px(8.0))
-                                .bg(t.accent)
-                                .text_color(t.bg)
-                                .font_family(MONO)
-                                .text_size(px(10.0))
-                                .child(self.update_pill().unwrap_or_default().to_string()),
-                        )
-                    }),
+                    .child(div().flex_1().min_w_0().child(s.label())),
             );
         }
         rail
@@ -586,11 +566,6 @@ impl Main {
                     m.set_show_hidden(on, cx)
                 }))
                 .child(help("Software devices, virtual adapters and system plumbing. Hidden by default because they aren't plugged into anything.")),
-            Section::Updates => col
-                .child(self.updates(t, cx))
-                .child(div().pt(px(8.0)).child(help(
-                    "Asks plugged.t21.dev and GitHub for the latest version. Sends nothing about you or your devices.",
-                ))),
             Section::Notifications => col
                 .child(check("set-notify", "Notify me about dropouts and new problems", self.notifications, |m, on, cx| {
                     m.set_notifications(on, cx)
@@ -613,27 +588,6 @@ impl Main {
                                 cx.reveal_path(&dir);
                             }))
                         }),
-                ),
-            Section::Fleet => col
-                .child(help("Many computers in one view: each puts its report in a folder they all reach. The Fleet tab lists them."))
-                .child(
-                    div()
-                        .text_size(px(11.5))
-                        .font_family(MONO)
-                        .text_color(t.muted)
-                        .child(self.fleet_dir.clone().unwrap_or_else(|| "No folder chosen".into())),
-                )
-                .child(
-                    div().flex().pt(px(6.0)).child(
-                        button("set-fleet-open", "Open the Fleet tab").on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.close_settings(cx);
-                            this.tab = Tab::Fleet;
-                            if this.view == ViewMode::Board {
-                                this.view = ViewMode::Cards;
-                            }
-                            cx.notify();
-                        })),
-                    ),
                 ),
             Section::Agents => {
                 // A setup line with its own Copy button (Copied for 2 s).
@@ -729,7 +683,7 @@ impl Main {
                 )
                 .children(restart)
                 .child(div().pt(px(8.0)).child(help(
-                    "Lets AI apps (Claude Desktop, Claude Code, Cursor, VS Code…) ask Plugged what's connected, what's slow and why. Read-only: they can't change anything, and Plugged sends nothing over the network. Device IDs, which can hold serial numbers, stay out unless the app asks for them. Turning it off ends any session at once.",
+                    "Lets AI apps (Claude Desktop, Claude Code, Cursor, VS Code…) ask Plugged what's connected, what's slow and why. Read-only: they can't change anything, and Plugged sends nothing over the network. External AI clients can forward data to their providers. Device IDs may contain serials and require an explicit request. Turning it off ends any session at once.",
                 )))
                 .child(heading("Connect an AI app"))
                 .child(help("Switch the server on, then add it to the app once."))

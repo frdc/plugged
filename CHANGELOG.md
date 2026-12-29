@@ -4,6 +4,12 @@ All notable changes to Plugged. Dates are UTC.
 
 ## [Unreleased]
 
+### Offline fork
+
+- Removed the updater, browser actions, remote image client, Fleet sharing and upstream binary installation scripts.
+- Replaced device and port identifiers in exported JSON with report-local references. Removed fallback identifiers from Windows display names.
+- Blocked automatic removal of old Windows installations and updated locked dependencies.
+
 ## [0.9.6] - 2026-12-27
 
 ### Fixed

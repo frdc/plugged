@@ -36,7 +36,6 @@ Examples:
   plugged list bus:usb is:slow         USB devices running below their best
   plugged device \"Samsung T7\" --json   one device in full, as JSON
   plugged issues --json                issues for a script; exit 1 if any
-  plugged report --json --to /mnt/share   this computer's report for Fleet
 
 Each command has its own page: plugged help <command>, or plugged <command> --help.
 ";
@@ -142,20 +141,12 @@ pub const REPORT: &str = "\
 plugged report: the whole picture in one file.
 
 Usage: plugged report [--md | --json | --csv]
-       plugged report --json --to DIR
 
   --md     Markdown (the default): issues, then a table of devices
-  --json   the full model: devices, ports, the board and issues, with this
-           computer's name and the time (what Fleet reads)
+  --json   devices, ports, board and issues with report-local IDs
   --csv    one row per device: name, kind, bus, running, capable, IDs
-  --to DIR write DIR/<this computer>.json for Fleet (many computers in one
-           view through a shared folder). Run it from cron or Task Scheduler:
-             0 * * * * plugged report --json --to /mnt/homelab/plugged
 
-Note: report --json is Fleet's format and includes OS device IDs. For agents,
-prefer list/device/issues --json, which leave IDs out (plugged help privacy).
-
-Exit code: 0; 1 when --to can't write the file.
+OS instance IDs and raw properties are omitted. Review display names before sharing.
 ";
 
 pub const AGENTS: &str = include_str!("../../../docs/agents.md");
@@ -267,8 +258,7 @@ anything that can carry a serial number: OS device IDs, raw OS properties and
 Leftovers' remove commands. Ask for them with --ids (MCP: include_ids), only
 when you need them, for example to remove a leftover device.
 
-report --json is Fleet's format and does include OS device IDs; keep those
-files on your own machines and shares.
+The JSON report omits OS identifiers, raw properties and the computer name.
 ";
 
 /// A command's or topic's page.

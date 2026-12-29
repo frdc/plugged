@@ -52,13 +52,12 @@ pub fn is_command(arg: &std::ffi::OsStr) -> bool {
 
 /// The options every command understands. Anything else that starts with
 /// `--` is a mistake; a single `-` starts a negated filter key.
-const FLAGS: [&str; 9] = [
+const FLAGS: [&str; 8] = [
     "--json",
     "--all",
     "--ids",
     "--md",
     "--csv",
-    "--to",
     "--help",
     "-h",
     "--version",
@@ -114,19 +113,17 @@ pub fn run(args: Vec<String>) -> u8 {
         .find(|a| a.starts_with("--") && !FLAGS.contains(&a.as_str()))
     {
         eprintln!(
-            "Unknown option: {bad}. Options: --json, --all, --ids (and for report: --md, --csv, --to DIR).\nSee: plugged help {}",
+            "Unknown option: {bad}. Options: --json, --all, --ids (and for report: --md, --csv).\nSee: plugged help {}",
             cmd.unwrap_or("")
         );
         return 2;
     }
-    // Words after the command that aren't options (or --to's folder).
-    let to_at = args.iter().position(|a| a == "--to");
+    // Positional arguments after the command.
     let words: Vec<&str> = args
         .iter()
-        .enumerate()
         .skip(1)
-        .filter(|(i, a)| !FLAGS.contains(&a.as_str()) && Some(i - 1) != to_at)
-        .map(|(_, a)| a.as_str())
+        .map(String::as_str)
+        .filter(|a| !FLAGS.contains(a))
         .collect();
     let json = has("--json");
     match cmd {
@@ -377,39 +374,8 @@ pub fn run(args: Vec<String>) -> u8 {
             }
         }
         Some("report") => {
-            let meta = plugged_core::fleet::Meta {
-                host: plugged_probe::host_name(),
-                generated_at: std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_secs())
-                    .unwrap_or(0),
-                plugged: env!("CARGO_PKG_VERSION").to_string(),
-            };
-            let to = to_at.and_then(|i| args.get(i + 1));
-            if to_at.is_some() && to.is_none() {
-                eprintln!("--to needs a folder: plugged report --json --to DIR");
-                return 2;
-            }
-            if let Some(dir) = to {
-                let json = plugged_core::fleet::report_json(&snap, &list, &meta);
-                let path =
-                    std::path::Path::new(dir).join(plugged_core::fleet::file_name(&meta.host));
-                let tmp = path.with_extension("json.tmp");
-                // Written beside it, then renamed: a reader never sees half a file.
-                let r = std::fs::write(&tmp, json).and_then(|()| std::fs::rename(&tmp, &path));
-                return match r {
-                    Ok(()) => {
-                        println!("{}", path.display());
-                        0
-                    }
-                    Err(e) => {
-                        eprintln!("Couldn't write {}: {e}", path.display());
-                        1
-                    }
-                };
-            }
             let out = if json {
-                plugged_core::fleet::report_json(&snap, &list, &meta)
+                report::json(&snap, &list)
             } else if has("--csv") {
                 report::csv(&snap)
             } else {

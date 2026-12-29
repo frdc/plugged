@@ -46,6 +46,7 @@ import hashlib
 import os
 import pathlib
 import shutil
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -455,6 +456,9 @@ struct WindowInvalidatorInner {"""),
     ])
     x11_patch()
     zoom_patch()
+    # The vendored offline build must not regain the upstream HTTP client.
+    subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "--directory=vendor/gpui-0.2.2",
+                    "tools/gpui-offline.patch"], cwd=ROOT, check=True)
     print(f"patched gpui in {DEST.relative_to(ROOT)}")
 
 

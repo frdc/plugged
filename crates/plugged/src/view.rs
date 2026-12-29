@@ -28,7 +28,6 @@ actions!(
         ToggleTheme,
         ClearSelection,
         CopyId,
-        SearchOnline,
         FocusFind,
         ClearFind,
         FindBackspace,
@@ -55,7 +54,7 @@ actions!(
     ]
 );
 
-/// A shortcut as this system writes it: "Ctrl+Shift+G", or "⇧⌘G" on macOS.
+/// A shortcut as this system writes it: "Ctrl+Shift+C", or "⇧⌘C" on macOS.
 fn keys(s: &str) -> String {
     if cfg!(target_os = "macos") {
         s.replace("Ctrl+Shift+", "⇧⌘").replace("Ctrl+", "⌘")
@@ -241,9 +240,6 @@ mod log_view;
 #[path = "leftovers_view.rs"]
 mod leftovers_view;
 
-#[path = "fleet_view.rs"]
-mod fleet_view;
-
 #[path = "settings_view.rs"]
 mod settings_view;
 
@@ -261,40 +257,6 @@ pub use tray_view::{Line, TrayCmd, TraySummary, mark_image as tray_mark_image, r
 // The Linux tray names the mark type; Windows and macOS only draw it.
 #[cfg(target_os = "linux")]
 pub use tray_view::Mark;
-
-/// Search online: name, site, query URL and the site's own icon
-/// (assets/search).
-const ENGINES: [(&str, &str, &str, &str); 4] = [
-    (
-        "Google",
-        "google.com",
-        "https://www.google.com/search?q=",
-        "search/google.png",
-    ),
-    (
-        "DuckDuckGo",
-        "duckduckgo.com",
-        "https://duckduckgo.com/?q=",
-        "search/duckduckgo.png",
-    ),
-    (
-        "Bing",
-        "bing.com",
-        "https://www.bing.com/search?q=",
-        "search/bing.png",
-    ),
-    (
-        "Hardware ID",
-        "devicehunt.com",
-        "https://devicehunt.com/search/type/usb/vendor/any/device/any?q=",
-        "search/devicehunt.png",
-    ),
-];
-
-/// A search engine's icon, in its own colours.
-fn engine_icon(path: &'static str, size: f32) -> impl IntoElement {
-    gpui::img(path).size(px(size)).flex_none()
-}
 
 pub struct Main {
     snap: Option<Snapshot>,
@@ -327,8 +289,6 @@ pub struct Main {
     /// Settings › AI agents' list of connected apps, read at most once a
     /// second (the sheet redraws every frame while it animates).
     mcp_live: std::cell::RefCell<Option<(std::time::Instant, Vec<String>)>>,
-    engine: usize,
-    engines_open: bool,
     /// The Issues list's right-click menu: where it opened, and for which issue.
     issue_menu: Option<(gpui::Point<gpui::Pixels>, Issue)>,
     /// The filter dropdown is open.
@@ -353,13 +313,6 @@ pub struct Main {
     leftovers_loading: bool,
     /// Which Copy command button says Copied.
     copied_cmd: Option<String>,
-    /// Fleet (F44): the shared folder, whether this computer writes its
-    /// report there, the reports read from it, and which host is open.
-    fleet_dir: Option<String>,
-    fleet_share: bool,
-    fleet: Option<Vec<plugged_core::fleet::Host>>,
-    fleet_loading: bool,
-    fleet_open: Option<String>,
     /// Safe eject: the device being ejected, or the last result for it
     /// (device ID, message, worked).
     ejecting: Option<String>,
@@ -420,29 +373,6 @@ pub struct Main {
     tree_folded: std::collections::HashSet<String>,
     /// Bumped on every move or resize; the save waits until it settles.
     place_gen: u64,
-    /// The update check (About card, title bar pill).
-    update: UpdateState,
-    update_auto: bool,
-    /// Settings › Updates › Install updates automatically.
-    update_install: bool,
-    skipped_update: Option<String>,
-    /// "Copied" shows on the update command button for a moment.
-    update_copied: bool,
-}
-
-/// Where the update check is.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum UpdateState {
-    /// Not checked yet this run, and nothing remembered.
-    Idle,
-    Checking,
-    UpToDate,
-    Available(crate::update::Release),
-    /// Install pressed, or installing automatically: downloading and checking.
-    Downloading(crate::update::Release),
-    /// Downloaded and checked: goes in when Plugged quits, or Restart now.
-    Ready(crate::update::Release),
-    Failed(String),
 }
 
 /// What a placement is remembered by: the port, else the device.
@@ -526,43 +456,6 @@ impl Main {
             .detach();
         });
         let saved = crate::settings::load();
-        // The daily update check: 10 s after start if the last answer is a
-        // day old, then a day after each answer (SPECIFICATION.md F60).
-        if crate::update::Channel::current().checks() {
-            let due = saved.update_checked_at + crate::update::EVERY_SECS;
-            let first = due.saturating_sub(unix_now()).max(10);
-            cx.spawn(async move |this, cx| {
-                // A new version an earlier check remembered downloads now,
-                // not at the next check a day later (install.rs).
-                cx.background_executor()
-                    .timer(Duration::from_secs(10))
-                    .await;
-                if this
-                    .update(cx, |m, cx| m.install_automatically(false, cx))
-                    .is_err()
-                {
-                    return;
-                }
-                let mut wait = first - 10;
-                loop {
-                    cx.background_executor()
-                        .timer(Duration::from_secs(wait))
-                        .await;
-                    let Ok(on) = this.update(cx, |m, _| m.update_auto) else {
-                        break;
-                    };
-                    if on
-                        && this
-                            .update(cx, |m, cx| m.check_for_updates(false, cx))
-                            .is_err()
-                    {
-                        break;
-                    }
-                    wait = crate::update::EVERY_SECS;
-                }
-            })
-            .detach();
-        }
         Main {
             // PLUGGED_BOARD: start the Board view in a mode (screenshots).
             board_mode: BoardMode::from_key(
@@ -588,7 +481,6 @@ impl Main {
                 Ok("issues") => Tab::Issues,
                 Ok("log") => Tab::Log,
                 Ok("leftovers") => Tab::Leftovers,
-                Ok("fleet") => Tab::Fleet,
                 Ok(name) => Bus::ALL
                     .into_iter()
                     .find(|b| b.label().to_lowercase() == name)
@@ -629,11 +521,6 @@ impl Main {
                 Some("dark") => Some(Mode::Dark),
                 _ => None,
             },
-            engine: saved
-                .engine
-                .as_deref()
-                .and_then(|n| ENGINES.iter().position(|e| e.0 == n))
-                .unwrap_or(0),
             id_copied: false,
             raw_open: false,
             panel_hidden: saved.panel_hidden,
@@ -644,16 +531,10 @@ impl Main {
             leftovers: None,
             leftovers_loading: false,
             copied_cmd: None,
-            fleet_dir: saved.fleet_dir.clone(),
-            fleet_share: saved.fleet_share,
-            fleet: None,
-            fleet_loading: false,
-            fleet_open: None,
             ejecting: None,
             eject_note: None,
             export_open: false,
             export_note: None,
-            engines_open: false,
             issue_menu: None,
             filter_open: std::env::var("PLUGGED_FILTER_OPEN").is_ok(),
             more_open: false,
@@ -703,14 +584,6 @@ impl Main {
             palette_focus: cx.focus_handle(),
             tree_folded: Default::default(),
             place_gen: 0,
-            update: match saved.latest {
-                Some(r) if crate::update::is_newer(&r) => UpdateState::Available(r),
-                _ => UpdateState::Idle,
-            },
-            update_auto: saved.update_check,
-            update_install: saved.update_install,
-            skipped_update: saved.skipped_update,
-            update_copied: false,
         }
     }
 
@@ -811,8 +684,6 @@ impl Main {
         // The tray icon: its dot (problems or warnings exist) and its menu.
         #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         self.refresh_tray();
-        // Fleet: this computer's report in the shared folder, when that's on.
-        self.share_fleet_report(cx);
         self.scanning = false;
         self.last_scan = Some((h, m));
         cx.notify();
@@ -891,7 +762,6 @@ impl Main {
     fn select(&mut self, id: String, cx: &mut Context<Self>) {
         self.renaming = None;
         self.selected = Some(id);
-        self.engines_open = false;
         // Picking a device shows its details.
         self.set_panel_hidden(false, cx);
         cx.notify();
@@ -992,16 +862,6 @@ impl Main {
     fn selected_device(&self) -> Option<&Device> {
         let id = self.selected.as_deref()?;
         self.snap.as_ref()?.device(id)
-    }
-
-    fn search(&self, cx: &mut App) {
-        if let Some(d) = self.selected_device() {
-            cx.open_url(&format!(
-                "{}{}",
-                ENGINES[self.engine].2,
-                state::url_encode(&d.search_query)
-            ));
-        }
     }
 
     /// Flip between dark and light. Landing on what the system shows goes
@@ -1124,8 +984,7 @@ fn level_colors(t: &Theme, l: Level) -> (Hsla, Hsla) {
     }
 }
 
-/// Busy: the refresh icon turning once every 0.9 s, while a scan, a read or
-/// an update check runs (DESIGN.md › Motion).
+/// Busy indicator for scans and local reads.
 fn spinner(size: f32, color: Hsla) -> impl IntoElement {
     svg()
         .path(icon("refresh"))
@@ -1289,7 +1148,7 @@ fn start_section() -> settings_view::Section {
     if std::env::var("PLUGGED_ABOUT").is_ok() {
         return settings_view::Section::About;
     }
-    // PLUGGED_SETTINGS=agents (or updates, fleet…): open at that section.
+    // PLUGGED_SETTINGS=agents opens the corresponding section.
     let want = std::env::var("PLUGGED_SETTINGS")
         .unwrap_or_default()
         .to_lowercase();
@@ -1422,7 +1281,7 @@ impl Render for Main {
         if self.tab != Tab::Issues || self.settings_open || self.palette_open {
             self.issue_menu = None;
         }
-        // Remember the connection tab, so Issues, Log, Leftovers and Fleet
+        // Remember the connection tab, so Issues, Log, Leftovers
         // can return to it.
         if matches!(self.tab, Tab::All | Tab::Bus(_)) {
             self.device_tab = self.tab;
@@ -1435,10 +1294,6 @@ impl Render for Main {
             }
         } else if self.leftovers.is_some() {
             self.leftovers = None;
-        }
-        // The Fleet tab reads its folder when it shows.
-        if self.tab == Tab::Fleet && self.fleet.is_none() && !self.fleet_loading {
-            self.load_fleet(cx);
         }
         let t = self.theme(window);
         TIP_THEME.with(|c| *c.borrow_mut() = Some(t.clone()));
@@ -1549,14 +1404,13 @@ impl Render for Main {
                     cx.notify();
                     return;
                 }
-                // From Issues, Log, Leftovers or Fleet back to the devices.
+                // From Issues, Log, Leftovers back to the devices.
                 if this.in_view() {
                     this.tab = this.device_tab;
                     cx.notify();
                     return;
                 }
                 this.selected = None;
-                this.engines_open = false;
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &CopyId, _, cx| this.copy_id(cx)))
@@ -1591,7 +1445,6 @@ impl Render for Main {
                 window.focus(&this.find_focus);
                 cx.notify();
             }))
-            .on_action(cx.listener(|this, _: &SearchOnline, _, cx| this.search(cx)))
             .flex_1()
             .min_h_0()
             .flex()
@@ -1624,7 +1477,6 @@ impl Main {
                 // Not known until the tab reads its list; a number that
                 // appeared later would shift the tabs beside it.
                 Tab::Leftovers => 0,
-                Tab::Fleet => self.fleet.as_ref().map_or(0, Vec::len),
                 _ => snap
                     .map(|s| s.connected().filter(|d| tab.shows(d)).count())
                     .unwrap_or(0),
@@ -1636,7 +1488,7 @@ impl Main {
                 tabs.push(Tab::Bus(b));
             }
         }
-        // Issues, Log, Leftovers and Fleet are views in the find row, not
+        // Issues, Log, Leftovers are views in the find row, not
         // tabs: the title bar holds connections only.
         // What fits beside the brand and the buttons; connection tabs that
         // don't go into a More menu (All, Issues and Log always show).
@@ -1654,10 +1506,6 @@ impl Main {
             265.0
         } else {
             400.0
-        } + if self.update_pill().is_some() {
-            75.0
-        } else {
-            0.0
         };
         let left = if cfg!(target_os = "macos") {
             171.0
@@ -1927,10 +1775,7 @@ impl Main {
                     // Cards, Table and Board lay out devices; the Issues and
                     // Log tabs are lists, so the switch hides there.
                     .when(
-                        matches!(
-                            self.tab,
-                            Tab::Issues | Tab::Log | Tab::Leftovers | Tab::Fleet
-                        ),
+                        matches!(self.tab, Tab::Issues | Tab::Log | Tab::Leftovers),
                         |e| e.invisible(),
                     )
                     .child(seg(
@@ -1991,44 +1836,6 @@ impl Main {
                     })
                     .child(if self.scanning { "Scanning" } else { "Scan" }),
             )
-            .when_some(self.update_pill().map(str::to_string), |bar, v| {
-                let ready = self.update_ready();
-                bar.child(
-                    div()
-                        .id("update-pill")
-                        .occlude()
-                        .h(px(24.0))
-                        .px(px(9.0))
-                        .ml(px(4.0))
-                        .flex()
-                        .items_center()
-                        .gap(px(5.0))
-                        .rounded(px(12.0))
-                        .cursor_pointer()
-                        .bg(t.sel_bg)
-                        .text_color(t.accent)
-                        .text_size(px(11.5))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .hover(|d| d.opacity(0.85))
-                        .tooltip(tip(
-                            t,
-                            if ready {
-                                format!("Plugged {v} is ready: restart now, or it installs when Plugged quits")
-                            } else {
-                                format!("Plugged {v} is out: see what's new")
-                            },
-                        ))
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            if ready {
-                                this.restart_to_update(cx)
-                            } else {
-                                this.open_settings(Some(settings_view::Section::Updates), cx)
-                            }
-                        }))
-                        .child(ico("refresh", 12.0, t.accent))
-                        .child(if ready { "Restart to update" } else { "Update" }),
-                )
-            })
             .child(
                 div()
                     .id("settings-open")
@@ -2254,7 +2061,6 @@ impl Main {
                         }
                         if let Some(id) = kpi_device(label, &this.issues) {
                             this.selected = Some(id);
-                            this.engines_open = false;
                         }
                         cx.notify();
                     }))
@@ -2320,8 +2126,6 @@ impl Main {
             self.log_list(t, cx)
         } else if self.tab == Tab::Leftovers {
             self.leftovers_list(t, cx)
-        } else if self.tab == Tab::Fleet {
-            self.fleet_list(t, cx)
         } else if self.view == ViewMode::Table && !self.filters.contains(&Filter::Free) {
             self.table(t, snap, cx)
         } else if self.view == ViewMode::Tree && !self.filters.contains(&Filter::Free) {
@@ -2377,12 +2181,9 @@ impl Main {
             }
             grid.into_any_element()
         };
-        // Issues, Log, Leftovers and Fleet list other things and filter
+        // Issues, Log, Leftovers list other things and filter
         // them themselves; the device count says nothing about them.
-        let lists_devices = !matches!(
-            self.tab,
-            Tab::Issues | Tab::Log | Tab::Leftovers | Tab::Fleet
-        );
+        let lists_devices = !matches!(self.tab, Tab::Issues | Tab::Log | Tab::Leftovers);
         let free_shown = self.filters.contains(&Filter::Free) && !self.free_lines(full).is_empty();
         let inner: AnyElement = if lists_devices && shown == 0 && self.narrowed() && !free_shown {
             div()
@@ -2740,7 +2541,7 @@ impl Main {
                         }),
                 )
             })
-            .when(!matches!(self.tab, Tab::Leftovers | Tab::Fleet), |row| {
+            .when(!matches!(self.tab, Tab::Leftovers), |row| {
                 row.child(
                     div()
                         .id("panel-toggle")
@@ -2777,7 +2578,7 @@ impl Main {
             .into_any_element()
     }
 
-    /// Issues, Log, Leftovers (Windows) and Fleet: views of the main area,
+    /// Issues, Log, Leftovers (Windows): views of the main area,
     /// in the find row. The one showing is raised; clicking it again goes
     /// back to the connection tab it came from.
     fn views(&self) -> Vec<(Tab, Option<usize>)> {
@@ -2794,7 +2595,6 @@ impl Main {
         if cfg!(windows) {
             v.push((Tab::Leftovers, None));
         }
-        v.push((Tab::Fleet, Some(self.fleet.as_ref().map_or(0, Vec::len))));
         v
     }
 
@@ -2819,12 +2619,9 @@ impl Main {
         cx.notify();
     }
 
-    /// Issues, Log, Leftovers or Fleet is showing instead of the devices.
+    /// Issues, Log, Leftovers is showing instead of the devices.
     fn in_view(&self) -> bool {
-        matches!(
-            self.tab,
-            Tab::Issues | Tab::Log | Tab::Leftovers | Tab::Fleet
-        )
+        matches!(self.tab, Tab::Issues | Tab::Log | Tab::Leftovers)
     }
 
     /// One view button's width.
@@ -3023,10 +2820,10 @@ impl Main {
         if self.shows_panel() { PANEL_W } else { 0.0 }
     }
 
-    /// The detail panel shows on tabs about devices. Leftovers and Fleet
+    /// The detail panel shows on tabs about devices. Leftovers
     /// list other things, so a device's details there would be stale.
     fn shows_panel(&self) -> bool {
-        !self.panel_hidden && !matches!(self.tab, Tab::Leftovers | Tab::Fleet)
+        !self.panel_hidden && !matches!(self.tab, Tab::Leftovers)
     }
 
     /// Hide or show the detail panel; remembered.
@@ -4120,119 +3917,6 @@ impl Main {
         }
         p = p.child(div().h(px(1.0)).flex_none().bg(t.line));
 
-        // Search online: split button, engine menu, what it searches for.
-        let engine = ENGINES[self.engine];
-        p = p.child(
-            div()
-                .flex()
-                .child(
-                    div()
-                        .id("search")
-                        .flex_1()
-                        .h(px(30.0))
-                        .px(px(10.0))
-                        .flex()
-                        .items_center()
-                        .gap(px(8.0))
-                        .rounded_l(px(8.0))
-                        .bg(t.raised)
-                        .shadow(t.elev())
-                        .cursor_pointer()
-                        .hover(|e| e.bg(t.hover))
-                        .tooltip(tip(t, keys("Search online  Ctrl+Shift+G")))
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.search(cx)))
-                        .child(engine_icon(engine.3, 15.0))
-                        .child(line_w(
-                            format!("Search online · {}", engine.0),
-                            PANEL_W - 28.0 - 30.0 - 44.0,
-                        )),
-                )
-                .child(
-                    div()
-                        .id("engines")
-                        .w(px(30.0))
-                        .h(px(30.0))
-                        .ml(px(1.0))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_r(px(8.0))
-                        .bg(t.raised)
-                        .shadow(t.elev())
-                        .cursor_pointer()
-                        .hover(|e| e.bg(t.hover))
-                        .tooltip(tip(t, "Choose a search engine"))
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.engines_open = !this.engines_open;
-                            cx.notify();
-                        }))
-                        .child(ico("chevron", 12.0, t.muted)),
-                ),
-        );
-        if self.engines_open {
-            let mut menu = div()
-                .id("engine-menu")
-                .w(px(PANEL_W - 28.0))
-                .mt(px(4.0))
-                .flex()
-                .flex_col()
-                .p(px(4.0))
-                .rounded(px(10.0))
-                .bg(t.menu)
-                .border_1()
-                .border_color(t.menu_edge)
-                .shadow(t.float())
-                .occlude()
-                .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                    this.engines_open = false;
-                    cx.notify();
-                }));
-            for (i, (name, host, _, icon)) in ENGINES.iter().enumerate() {
-                menu = menu.child(
-                    div()
-                        .id(("engine", i))
-                        .h(px(28.0))
-                        .px(px(8.0))
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .rounded(px(6.0))
-                        .cursor_pointer()
-                        .when(i == self.engine, |e| e.bg(t.sel_bg))
-                        .hover(|e| e.bg(t.hover))
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.engine = i;
-                            let name = ENGINES[i].0.to_string();
-                            cx.background_executor()
-                                .spawn(async move {
-                                    crate::settings::change(|s| s.engine = Some(name))
-                                })
-                                .detach();
-                            this.engines_open = false;
-                            cx.notify();
-                        }))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(8.0))
-                                .child(engine_icon(icon, 14.0))
-                                .child(*name),
-                        )
-                        .child(div().text_size(px(11.0)).text_color(t.faint).child(*host)),
-                );
-            }
-            // Floats over the panel instead of pushing it down.
-            p = p.child(div().h(px(0.0)).child(gpui::deferred(
-                gpui::anchored().snap_to_window().child(menu),
-            )));
-        }
-        p = p.child(
-            div()
-                .text_size(px(11.0))
-                .text_color(t.faint)
-                .child(format!("Searches for “{}”.", d.search_query)),
-        );
         let button = |id: &'static str, glyph: &'static str, label: &'static str| {
             div()
                 .id(id)
@@ -4426,15 +4110,7 @@ impl Main {
             return;
         };
         let text = match format {
-            "json" => plugged_core::fleet::report_json(
-                &snap,
-                &self.issues,
-                &plugged_core::fleet::Meta {
-                    host: plugged_probe::host_name(),
-                    generated_at: unix_now(),
-                    plugged: env!("CARGO_PKG_VERSION").to_string(),
-                },
-            ),
+            "json" => plugged_core::report::json(&snap, &self.issues),
             "csv" => plugged_core::report::csv(&snap),
             _ => plugged_core::report::markdown(&snap, &self.issues),
         };
@@ -4499,7 +4175,7 @@ impl Main {
             }));
         for (fmt, label, note) in [
             ("md", "Markdown", "to read or paste"),
-            ("json", "JSON", "every detail"),
+            ("json", "JSON", "local IDs only"),
             ("csv", "CSV", "for a spreadsheet"),
         ] {
             menu = menu.child(

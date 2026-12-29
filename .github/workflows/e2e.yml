@@ -3,8 +3,7 @@ name: E2E
 
 # End to end on real runners: the plugged command (tools/e2e_cli.py), the app
 # starting and staying up, the build-from-source script with the README's
-# package list, the one-line installers against the latest release, and a
-# command-only build on Alpine (musl, no GUI libraries).
+# package list and a command-only build on Alpine (musl, no GUI libraries).
 on:
   push:
     branches: [main]
@@ -32,6 +31,8 @@ jobs:
       - uses: swatinem/rust-cache@v2
       - name: Build the command (no GUI libraries needed)
         run: cargo build --release --locked -p plugged-cli
+      - name: Offline source and installer checks
+        run: python3 tools/check_offline.py
       - name: Command checks
         shell: bash
         run: python3 tools/e2e_cli.py target/release/plugged-cli
@@ -98,41 +99,6 @@ jobs:
           if ($p.HasExited) { throw "Plugged exited with $($p.ExitCode)" }
           "Plugged is running"
           Stop-Process -Id $p.Id -Force
-
-  installers:
-    name: Installer (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest, ubuntu-22.04]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Linux runtime libraries
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libxkbcommon-x11-0 libvulkan1
-      - name: install.sh, then --uninstall (Linux, macOS)
-        if: runner.os != 'Windows'
-        run: |
-          sh tools/install.sh --prefix "$RUNNER_TEMP/p"
-          "$RUNNER_TEMP/p/bin/plugged" --version
-          "$RUNNER_TEMP/p/bin/plugged" summary
-          sh tools/install.sh --prefix "$RUNNER_TEMP/p" --uninstall
-          test ! -e "$RUNNER_TEMP/p/bin/plugged"
-          if [ "$RUNNER_OS" = macOS ]; then test ! -e "$HOME/Applications/Plugged.app"; fi
-      - name: install.ps1, then -Uninstall (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $dir = "$env:RUNNER_TEMP\p"
-          & ./tools/install.ps1 -Dir $dir
-          & "$dir\bin\plugged.exe" --version
-          if ($LASTEXITCODE -ne 0) { throw "plugged --version failed" }
-          & "$dir\bin\plugged.exe" summary
-          & ./tools/install.ps1 -Dir $dir -Uninstall
-          if (Test-Path $dir) { throw "still there after -Uninstall" }
 
   alpine:
     name: Command from source (Alpine, musl)

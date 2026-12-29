@@ -6,7 +6,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod assets;
-mod install;
 mod notify;
 mod settings;
 mod state;
@@ -16,7 +15,6 @@ mod tray;
 #[cfg(target_os = "linux")]
 #[path = "tray_linux.rs"]
 mod tray;
-mod update;
 mod view;
 
 use gpui::{
@@ -78,7 +76,6 @@ fn main() {
             KeyBinding::new("secondary-shift-l", view::ToggleTheme, None),
             KeyBinding::new("escape", view::ClearSelection, None),
             KeyBinding::new("secondary-shift-c", view::CopyId, None),
-            KeyBinding::new("secondary-shift-g", view::SearchOnline, None),
             KeyBinding::new("secondary-f", view::FocusFind, None),
             KeyBinding::new("secondary-q", view::Quit, None),
             KeyBinding::new("secondary-d", view::TogglePanel, None),
@@ -113,15 +110,6 @@ fn main() {
             KeyBinding::new("backspace", view::RenameBackspace, Some("Rename")),
         ]);
         cx.on_action(|_: &view::Quit, cx| cx.quit());
-        // An update downloaded by Install (or automatically) goes in now,
-        // once Plugged has gone (install.rs).
-        cx.on_app_quit(|_| {
-            if let Err(e) = install::install_staged() {
-                eprintln!("Plugged: could not start installing the update: {e}");
-            }
-            async {}
-        })
-        .detach();
         // The menu bar (macOS shows it; elsewhere it carries the same
         // shortcuts).
         cx.set_menus(vec![

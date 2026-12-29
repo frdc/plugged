@@ -5,11 +5,7 @@
 ; uses runasoriginaluser). plugged.exe carries its own C runtime
 ; (+crt-static), so nothing else is installed.
 ;
-; Versions up to 0.3.1 installed to %LOCALAPPDATA%\Programs\Plugged (per user,
-; or registered for all users but still in that folder). Setup finds those,
-; closes Plugged if it runs from there, and removes them quietly with their own
-; uninstaller before installing. Settings in %APPDATA%\Plugged are never
-; touched, so the window position, Board view and placements carry over.
+; Never run a previous uninstaller or shell using per-user registry data.
 ;
 ; Built by .github/workflows/release.yml:
 ;   iscc /DAppVersion=0.1.0 /DSourceDir=..\..\dist\Plugged packaging\windows\plugged.iss
@@ -27,9 +23,6 @@ AppName=Plugged
 AppVersion={#AppVersion}
 AppVerName=Plugged {#AppVersion}
 AppPublisher=Plugged contributors
-AppPublisherURL=https://github.com/TriptoAfsin/plugged
-AppSupportURL=https://github.com/TriptoAfsin/plugged/issues
-AppUpdatesURL=https://github.com/TriptoAfsin/plugged/releases
 DefaultDirName={autopf}\Plugged
 ; Always Program Files, even when an older version lives in AppData.
 UsePreviousAppDir=no
@@ -219,66 +212,17 @@ begin
     Log('Could not remove from PATH: ' + Dir);
 end;
 
-{ ---- Moving an older install out of AppData ------------------------------ }
-
-function SameDir(A, B: String): Boolean;
-begin
-  Result := NormEntry(A) = NormEntry(B);
-end;
-
-{ Closes Plugged if it runs from Dir, and only that copy: the Store version
-  is left alone. Asks it to close first, then ends it after 3 seconds. }
-procedure ClosePluggedIn(Dir: String);
+{ Block legacy migrations. Never run programs from a previous installation. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  Code: Integer;
-  D: String;
-begin
-  D := AddBackslash(Dir);
-  Exec('powershell.exe',
-    '-NoProfile -NonInteractive -Command "$d = ''' + D + '''; ' +
-    'Get-Process plugged -ErrorAction SilentlyContinue | ' +
-    'Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) } | ' +
-    'ForEach-Object { [void]$_.CloseMainWindow(); if (-not $_.WaitForExit(3000)) { Stop-Process -Id $_.Id -Force } }"',
-    '', SW_HIDE, ewWaitUntilTerminated, Code);
-end;
-
-{ Removes the earlier version registered under Root with its own
-  uninstaller, unless it already lives where this one installs (then it's an
-  ordinary upgrade in place). Returns an error message, or ''. }
-function RemoveOld(Root: Integer; RootName: String): String;
-var
-  Dir, Uninst: String;
-  Code: Integer;
+  Dir: String;
 begin
   Result := '';
-  if not RegQueryStringValue(Root, UninstKey, 'InstallLocation', Dir) then
-    Exit;
-  if SameDir(Dir, ExpandConstant('{app}')) then
-    Exit;
-  if not RegQueryStringValue(Root, UninstKey, 'UninstallString', Uninst) then
-    Exit;
-  Uninst := RemoveQuotes(Uninst);
-  if not FileExists(Uninst) then
-  begin
-    { The folder is gone already: drop the stale entry, so Settings > Apps
-      doesn't list Plugged twice. }
-    Log('Dropping the stale entry for ' + Dir + ' (' + RootName + ')');
-    RegDeleteKeyIncludingSubkeys(Root, UninstKey);
-    Exit;
-  end;
-  Log('Removing the earlier install in ' + Dir + ' (' + RootName + ')');
-  ClosePluggedIn(Dir);
-  if not Exec(Uninst, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE,
-      ewWaitUntilTerminated, Code) or (Code <> 0) then
-    Result := 'Setup could not remove the earlier copy of Plugged in ' + Dir +
-      '. Uninstall it from Settings > Apps, then run Setup again.';
-end;
-
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-begin
-  Result := RemoveOld(HKEY_CURRENT_USER, 'per user');
-  if Result = '' then
-    Result := RemoveOld(HKEY_LOCAL_MACHINE, 'all users');
+  if RegKeyExists(HKEY_CURRENT_USER, UninstKey) or
+     (RegKeyExists(HKEY_LOCAL_MACHINE, UninstKey) and
+       ((not RegQueryStringValue(HKEY_LOCAL_MACHINE, UninstKey, 'InstallLocation', Dir)) or
+        (NormEntry(Dir) <> NormEntry(ExpandConstant('{app}'))))) then
+    Result := 'An older Plugged installation was found. Remove it in Windows Settings before continuing.';
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

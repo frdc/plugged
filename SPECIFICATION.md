@@ -111,13 +111,13 @@ Each feature has an ID used in issues and commits. Phase: **M1** first Windows r
 | F04 | KPI strip and Issues list | Five tiles (Devices, Full speed, Slow links, Dropouts, No driver). Issue tiles open the **Issues** tab: a plain list, one line each, newest first, with what to try. Right-click copies the message alone (for a search engine) or with the advice and hardware ID (for an AI), without the user's own device names or serials. | ✓ | ✓ | ✓ | M1 |
 | F05 | Drive dropout detection | A storage device that is removed and returns with the same identity within 60 s, without the user ejecting it, counts as a dropout. Count per day, time of last, gap length. Issue raised at 1+ per day. | ✓ | ✓ | ✓ | M1 |
 | F06 | Tray popover | Tray icon (menu bar on macOS) with a dot when there are issues. Popover: issues, recently connected, counts per bus, Open window. | ✓ | ✓ | ◐ (needs a StatusNotifier host) | M1 |
-| F07 | Search online | For the selected device: Google (default), DuckDuckGo, Bing, or a hardware-ID site. Searches the product model and IDs, never the user's volume label or serial. Ctrl+Shift+G. Opens the default browser. | ✓ | ✓ | ✓ | M1 |
+| F07 | Online search | Removed in this offline fork. | — | — | — | — |
 | F08 | Dark, light, follow system | Both themes, default follows the OS and changes live. | ✓ | ✓ | ✓ | M1 |
 | F09 | Device-specific icons | Every kind in section 4 has its own icon; buses, statuses and actions too (DESIGN.md). | ✓ | ✓ | ✓ | M1 |
 | F10 | Scan for hardware changes | Title-bar button and F5. Re-reads all buses (read-only, see section 3), then says "Scanned · 2 changes" or "no changes" in the status bar. The list also updates live on plug events. | ✓ | ✓ | ✓ | M1 |
 | F11 | Group by connection or kind | Section 4. | ✓ | ✓ | ✓ | M1 |
 | F12 | Memory and memory speed | Every RAM module with size, type, slot, channel, maker and part number; running vs rated speed in MT/s and the memory clock; slots used; peak bandwidth from channels × speed. A module below its rated speed is a Speed issue. Windows reads SMBIOS type 16/17 (GetSystemFirmwareTable), macOS IOKit / `system_profiler SPMemoryDataType` data, Linux `/sys/firmware/dmi/entries/17-*` (may need permission). Rated speed is the firmware's (JEDEC) figure: XMP/EXPO ratings aren't visible to the OS, so a kit running at its profile counts as full speed. | ✓ | ◐ | ◐ | M1 |
-| F13 | Motherboard, CPU and firmware | A System group with the motherboard (maker, model, revision, chipset, chipset link, slot count; a Mac's model and identifier), the CPU (name, socket, cores and threads, performance/efficiency split, base and max clock, L1/L2/L3 cache) and the firmware (BIOS version and date; a Mac's system firmware version). The firmware's search button looks for the board's BIOS page. Apple silicon has no published clock: says "Not reported by macOS". Section 6 has the sources. | ✓ | ✓ | ✓ | M2 |
+| F13 | Motherboard, CPU and firmware | A System group with the motherboard (maker, model, revision, chipset, chipset link, slot count; a Mac's model and identifier), the CPU (name, socket, cores and threads, performance/efficiency split, base and max clock, L1/L2/L3 cache) and the firmware (BIOS version and date; a Mac's system firmware version). Apple silicon has no published clock: says "Not reported by macOS". Section 6 has the sources. | ✓ | ✓ | ✓ | M2 |
 
 ### 5.2 Speed and links
 
@@ -154,7 +154,7 @@ Each feature has an ID used in issues and commits. Phase: **M1** first Windows r
 | ID | Feature | Done when | Win | mac | Linux | Phase |
 |---|---|---|---|---|---|---|
 | F50 | CLI: `plugged` | `plugged` (summary), `plugged list [--json]`, `plugged issues`, `plugged watch`, `plugged report [--md/--json/--csv]`. Same data as the app. Exit code 1 when there are issues (for scripts). | ✓ | ✓ | ✓ | M2 |
-| F51 | Export report | Copy as Markdown; save JSON or CSV. Serials and volume labels left out unless "Include serial numbers" is ticked. | ✓ | ✓ | ✓ | M1 |
+| F51 | Export report | Copy as Markdown; save JSON or CSV. JSON uses report-local identifiers. Review display names before sharing. | ✓ | ✓ | ✓ | M1 |
 | F52 | Command palette | Ctrl+K (Cmd+K): every action, every device, every setting. | ✓ | ✓ | ✓ | M2 |
 | F53 | Filter syntax | In the find box: free text, plus `bus:usb`, `kind:input`, `speed:<5gbps`, `status:issue`, `port:"rear 3"`, `vendor:0bda`. Documented in the box's help. | ✓ | ✓ | ✓ | M2 |
 | F54 | Hide virtual devices | Section 4. | ✓ | ✓ | ✓ | M1 |
@@ -166,7 +166,7 @@ Each feature has an ID used in issues and commits. Phase: **M1** first Windows r
 
 | ID | Feature | Done when | Win | mac | Linux | Phase |
 |---|---|---|---|---|---|---|
-| F60 | Auto-update | Checks at most once a day: `plugged.t21.dev/latest.json`, GitHub's API and the latest-release redirect, newest answer wins (as Kitab does). Installs updates by itself, on by default: the Windows installer, the Windows portable zip, macOS and the AppImage download the new release from GitHub, check it against `SHA256SUMS.txt` and install it when Plugged quits (or Restart now); "Install updates automatically" turns that off and leaves an Install button. Scoop and Homebrew copies never replace themselves and offer their update command; the .deb, .rpm and tarball open the release page. The check can be turned off. Store and Flatpak don't check. | ✓ | ✓ | ◐ (package managers update themselves) | M1 |
+| F60 | Updater | No checks, installation or downloads. | — | — | — | — |
 | F61 | Start at login, tray only | Off by default. When on, starts hidden in the tray. | ✓ | ✓ | ✓ | M1 |
 | F62 | Density | Dense, Compact (default), Standard. | ✓ | ✓ | ✓ | M1 |
 | F63 | Accent colour | Presets plus any hex, adjusted for contrast (as Kitab). | ✓ | ✓ | ✓ | M2 |
@@ -212,7 +212,7 @@ sysfs (`/sys/bus/usb/devices/*/speed`, `bMaxPower`, `/sys/bus/pci/devices/*/curr
 - **Scan (F5):** re-queries everything (section 3), diffs against the current model, reports the count of changes.
 - **Selection:** clicking a device selects it and opens the detail panel. Esc clears. Arrow keys move through the list or cards.
 - **Text never wraps** in rows, cells and card lines: one line, ellipsis, full text in a tooltip (DESIGN.md).
-- **Privacy:** no telemetry, no accounts. Network use: the daily update check and searches the user starts. Serials, volume labels and user names never leave the machine unless the user exports them on purpose.
+- **Privacy.** Local operation only. No update checks, web search or shared report folder. Device IDs and raw properties are excluded from JSON reports.
 - **Data on disk:** settings, names (F42) and the 30-day event log (F30, F43) in the OS's app-data folder (next to the exe in portable mode). Clear history in Settings.
 
 ## 8. Release and packaging

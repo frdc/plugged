@@ -9,14 +9,14 @@ version = "0.9.6"
 edition = "2024"
 license = "AGPL-3.0-or-later"
 rust-version = "1.95"
-repository = "https://github.com/TriptoAfsin/plugged"
+repository = "https://github.com/frdc/plugged"
 authors = ["Tripto Afsin and contributors"]
 
 [workspace.dependencies]
 plugged-core = { path = "crates/plugged-core" }
 plugged-probe = { path = "crates/plugged-probe" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = "1.0.157"
 gpui = "0.2.2"
 # The same windows crate gpui 0.2.2 uses (no second copy in the binary).
 windows = "0.61"

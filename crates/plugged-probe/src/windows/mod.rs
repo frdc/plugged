@@ -52,6 +52,21 @@ struct Node {
     connected: Option<bool>,
 }
 
+// IDs and Bluetooth addresses are not acceptable fallbacks for display names.
+// Names are also used in reports, port labels and issue descriptions.
+fn display_label(value: Option<String>, id: &str, address: Option<&str>) -> Option<String> {
+    value.filter(|value| {
+        let label = value.trim();
+        !label.is_empty()
+            && !label.eq_ignore_ascii_case(id)
+            && !address.is_some_and(|a| {
+                label
+                    .replace([':', '-'], "")
+                    .eq_ignore_ascii_case(&a.replace([':', '-'], ""))
+            })
+    })
+}
+
 impl Node {
     fn read(id: String) -> Option<Node> {
         let inst = cm::locate(&id)?;
@@ -61,9 +76,11 @@ impl Node {
                 .filter(|s: &String| !s.trim().is_empty())
         };
         let n = |k| cm::prop(inst, k).and_then(Val::num);
-        let name = s(&cm::FRIENDLY_NAME)
-            .or_else(|| s(&cm::DEVICE_DESC))
-            .unwrap_or_else(|| id.clone());
+        let address = plugged_core::Paired::address_from_id(&id);
+        let label = |k| display_label(s(k), &id, address.as_deref());
+        let name = label(&cm::FRIENDLY_NAME)
+            .or_else(|| label(&cm::DEVICE_DESC))
+            .unwrap_or_else(|| "Unknown device".into());
         let driver_key = s(&cm::DRIVER_KEY);
         let driver = driver_key.as_ref().map(|_| Driver {
             service: s(&cm::SERVICE),
@@ -89,7 +106,7 @@ impl Node {
             enumerator: s(&cm::ENUMERATOR)
                 .unwrap_or_else(|| id.split('\\').next().unwrap_or_default().to_string())
                 .to_uppercase(),
-            bus_desc: s(&cm::BUS_REPORTED_DESC),
+            bus_desc: label(&cm::BUS_REPORTED_DESC),
             container: s(&cm::CONTAINER_ID).map(|c| c.trim_matches(['{', '}']).to_lowercase()),
             service: s(&cm::SERVICE),
             manufacturer: s(&cm::MANUFACTURER),
@@ -1075,6 +1092,17 @@ pub fn watch(callback: Callback) -> Option<Watch> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_or_identifying_labels_are_not_names() {
+        let label =
+            |s: &str| display_label(Some(s.into()), "USB-PRIVATE", Some("aa:bb:cc:dd:ee:ff"));
+        assert_eq!(label(" usb-private "), None);
+        assert_eq!(label("AA-BB-CC-DD-EE-FF"), None);
+        assert_eq!(label("  "), None);
+        assert_eq!(display_label(None, "USB-PRIVATE", None), None);
+        assert_eq!(label("Mouse").as_deref(), Some("Mouse"));
+    }
 
     fn kind(name: &str, nodes: &[(&str, &str)]) -> Kind {
         let nodes: Vec<Node> = nodes
